@@ -57,7 +57,7 @@ Until the first note is ever saved on this watch, a soft amber ring SHALL breath
 - THEN the breathing ring stops for good
 
 ### Requirement: History badge
-The history button SHALL carry at most one mark, highest first: a red dot if any note needs the person (held for unlock, failed, refused, stuck, or lost and not yet opened in Recent); a spinning ring while any note is uploading or being transcribed; a still gray dot if any note is waiting to upload; otherwise nothing. The history button SHALL be hidden while recording.
+The history button SHALL carry at most one mark, highest first: a red dot if any note needs the person (held for unlock, failed, refused, stuck, or lost and not yet opened in Recent); a spinning ring while any note is uploading or being transcribed; a still gray dot if any note is waiting to upload, including a note whose upload is queued while the watch has no network; otherwise nothing. The history button SHALL be hidden while recording.
 
 #### Scenario: Reduce Motion
 - GIVEN Reduce Motion is on and a note is uploading
@@ -140,7 +140,8 @@ Recent SHALL group notes, newest first, into "Needs you · N", "Waiting · N" an
 | Note | Section | Icon | Line below |
 |---|---|---|---|
 | Waiting to upload | Waiting | gray clock | none |
-| Uploading or being transcribed | Waiting | small spinner | none |
+| Waiting to upload while the watch has no network | Waiting | gray clock | "No connection" |
+| Uploading (with a network) or being transcribed | Waiting | small spinner | none |
 | Transcribed | Done | gray check | first line of the transcript, cut with an ellipsis |
 | Silent | Done | gray crossed-out waveform | "No speech detected" |
 | Held: free notes used up | Needs you | red mark | "Unlock to send" |
@@ -180,6 +181,11 @@ After every stop, the watch SHALL upload the note straight to Ramble's server ov
 
 ### Requirement: Retry until accepted
 The watch SHALL keep every note the server has not accepted and SHALL never give up on it or delete its audio because uploads fail. It SHALL retry 10 seconds after a failure while the app is open, doubling to every 5 minutes, and whenever the app opens, a connection returns or the watch is set up. It MAY also retry in background passes, as often as watchOS allows; background retries are best effort and not promised. When the server says to wait (rate limit), the watch's timed retry SHALL wait that long. The watch's clock SHALL never hold a note back: the server accepts whatever recorded time the watch sends.
+
+#### Scenario: No network
+- GIVEN the watch has no Wi-Fi, no cellular and no iPhone in reach
+- WHEN the person records a note and stops
+- THEN the note shows at once under Waiting with a gray clock and "No connection", nothing spins, and its upload goes on its own once a connection returns
 
 #### Scenario: Answer lost in transit
 - GIVEN the server accepted a note but the watch never got the answer

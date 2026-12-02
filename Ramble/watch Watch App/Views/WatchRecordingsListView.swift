@@ -97,7 +97,7 @@ struct WatchRecordingRow: View {
     @ViewBuilder
     private var icon: some View {
         switch note.display {
-        case .waiting:
+        case .waiting, .offline:
             Image(systemName: "clock").foregroundStyle(.secondary)
         case .uploading, .transcribing:
             ProgressView().controlSize(.mini)
@@ -113,6 +113,7 @@ struct WatchRecordingRow: View {
     private var accessibilityState: String {
         switch note.display {
         case .waiting: return "Waiting to send"
+        case .offline: return "Waiting to send, no connection"
         case .uploading: return "Sending"
         case .transcribing: return "Transcribing"
         default: return note.display.line ?? "Done"

@@ -21,6 +21,10 @@ final class WatchRelayService: ObservableObject {
 
     /// Notes with an upload running in the background session.
     @Published private(set) var uploadingIDs: Set<UUID> = []
+    /// False while the watch has no network at all. A background upload
+    /// started offline waits in the system until a connection returns, so
+    /// notes show as waiting with "No connection" instead of spinning.
+    @Published private(set) var isOnline = true
 
     static let backgroundRefreshTaskID = "dev.goodloop.ramble.watch.refresh"
 
@@ -137,6 +141,7 @@ final class WatchRelayService: ObservableObject {
     private func networkChanged(online: Bool) {
         let cameBack = online && wasOnline == false
         wasOnline = online
+        if isOnline != online { isOnline = online }
         if cameBack {
             Task { await retryPass(force: true) }
         }

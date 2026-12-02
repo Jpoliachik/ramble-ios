@@ -149,6 +149,10 @@ struct WatchNoteRecord: Codable, Identifiable, Equatable {
 
 enum WatchNoteDisplay: Equatable {
     case waiting
+    /// Waiting to upload while the watch has no network. Any queued
+    /// background upload stays queued and goes once a connection returns,
+    /// but nothing spins while it can't.
+    case offline
     case uploading
     case transcribing
     case done(preview: String?)
@@ -168,7 +172,7 @@ enum WatchNoteDisplay: Equatable {
 
     var section: Section {
         switch self {
-        case .waiting, .uploading, .transcribing: return .waiting
+        case .waiting, .offline, .uploading, .transcribing: return .waiting
         case .done, .silent: return .done
         case .heldUnlock, .stuck, .failed, .lost, .tooLong, .couldntSend: return .needsYou
         }
@@ -178,6 +182,7 @@ enum WatchNoteDisplay: Equatable {
     var line: String? {
         switch self {
         case .waiting, .uploading, .transcribing: return nil
+        case .offline: return "No connection"
         case .done(let preview): return preview
         case .silent: return "No speech detected"
         case .heldUnlock: return "Unlock to send"
@@ -200,6 +205,7 @@ enum WatchNoteDisplay: Equatable {
     static func resolve(
         _ note: WatchNoteRecord,
         isUploading: Bool,
+        isOnline: Bool = true,
         stuckAfter: TimeInterval,
         now: Date
     ) -> WatchNoteDisplay {
@@ -208,6 +214,7 @@ enum WatchNoteDisplay: Equatable {
             if now.timeIntervalSince(note.waitingSince) >= stuckAfter {
                 return .stuck(since: note.waitingSince)
             }
+            if !isOnline { return .offline }
             return isUploading ? .uploading : .waiting
         case .heldUnlock:
             return .heldUnlock
@@ -259,7 +266,7 @@ enum WatchHistoryBadge: Equatable {
                 if note.record.firstSeenAt == nil { return .needsYou }
             case .uploading, .transcribing:
                 badge = .moving
-            case .waiting:
+            case .waiting, .offline:
                 if badge == .none { badge = .waiting }
             case .done, .silent:
                 break

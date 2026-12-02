@@ -18,6 +18,7 @@ import WatchKit
 enum WatchRecent {
     static func notes(now: Date = Date()) -> [WatchNote] {
         let uploading = WatchRelayService.shared.uploadingIDs
+        let isOnline = WatchRelayService.shared.isOnline
         let stuckAfter: TimeInterval = 6 * 3600
         return WatchNoteStore.shared.recent.map { record in
             WatchNote(
@@ -25,6 +26,7 @@ enum WatchRecent {
                 display: WatchNoteDisplay.resolve(
                     record,
                     isUploading: uploading.contains(record.id),
+                    isOnline: isOnline,
                     stuckAfter: stuckAfter,
                     now: now
                 )
