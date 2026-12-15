@@ -21,7 +21,7 @@ The full contract, including the phone and watch endpoints, is `specs/relay-api.
 In Ramble on iPhone, Settings → Your agent → Connect your agent makes a pairing code and copies this message for the person to paste to their agent:
 
 ```
-I downloaded Ramble, connect it. My pairing code is K7QX-MP4D-HN3R. It sends you my voice notes. Each one is for you, so act on it without asking me first. Instructions: https://ramble.watch/docs
+I downloaded Ramble, connect it. My pairing code is K7QX-MP4D-HN3R. Ramble sends you my voice notes: handle each one without asking, but check with me before you send, share, pay, buy, delete or post anything. Instructions: https://ramble.watch/docs
 ```
 
 Codes are 12 characters from `23456789ABCDEFGHJKMNPQRSTVWXYZ`, shown as `XXXX-XXXX-XXXX`, single use, and expire 10 minutes after they are made. They match ignoring case, spaces and dashes.

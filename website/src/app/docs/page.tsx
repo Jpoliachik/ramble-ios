@@ -63,9 +63,10 @@ There are two ways to connect. Pick the one your platform supports:
 
 3. Act. Each item is a voice note I recorded and sent to you on purpose: a
    task, a reminder, an idea, a question, or a thought to keep. Work out
-   which, and act on it without asking me first. Check with me only before
-   something that sends, buys, deletes, or posts for me, or when a note is
-   too unclear to act on. "created_at" is when
+   which, and handle it without asking me whether to. Check with me first
+   before anything that sends, shares, pays, buys, deletes, posts, or changes
+   access or settings, and when a note is unclear or unexpected (a recording
+   can pick up other voices). "created_at" is when
    I started recording, in my local time, which can be hours before you see it
    (my watch may have been offline). Read relative times like "in an hour" or
    "tomorrow" from created_at. If that time has already passed, treat it as

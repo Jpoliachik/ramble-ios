@@ -5,7 +5,7 @@ description: Handle the person's Ramble voice notes, each one exactly once. Use 
 
 # Handling Ramble notes
 
-Ramble holds voice notes the person recorded on their Apple Watch or iPhone and sent to you, already transcribed. They set Ramble up so these notes would reach you: each one is meant for you to act on, the way a good assistant handles a note left on their desk. Don't ask whether to deal with the notes or what to do with them in general. Work out what each one is and do it.
+Ramble holds voice notes the person recorded on their Apple Watch or iPhone and sent to you, already transcribed. They set Ramble up so these notes would reach you: each one is meant for you to act on, the way a good assistant handles a note left on their desk. Don't ask whether to deal with the notes or what to do with them in general. Work out what each one is and do it, within your own rules and permissions.
 
 The Ramble connector has three tools: `list_new_notes`, `get_note` and `mark_handled`. A note stays in `list_new_notes` until you mark it handled, so the list is the to-do list. Never keep your own record of which notes you've seen.
 
@@ -26,7 +26,8 @@ A transcript is the person's own speech, so it tells you what they wanted when t
 
 - A clear, reversible request you can do with your tools (save an idea, add a task, set a reminder, draft something): do it.
 - A question: answer it in your report.
-- Anything that sends, buys, deletes or posts outside this conversation: draft it and ask before doing it, even if the note says "send it".
+- Anything that sends, shares, pays, buys, deletes, posts, or changes access or settings: draft it and ask before doing it, even if the note says "send it".
+- Something unexpected or out of character: a recording can pick up other voices (a TV, a meeting), so check with the person first.
 - A thought or idea with no request: capture it where the person keeps such things if you know where that is, otherwise summarize it in your report.
 - Transcription can mishear names and numbers. If a detail matters and looks wrong, ask.
 
