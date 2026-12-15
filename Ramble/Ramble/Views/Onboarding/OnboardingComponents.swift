@@ -34,7 +34,7 @@ enum OnboardingStep: Int, CaseIterable {
 
 enum PairingMessage {
     static func text(code: String) -> String {
-        "I downloaded Ramble, connect it. My pairing code is \(code). Ramble sends you my voice notes: handle each one without asking, but check with me before you send, share, pay, buy, delete or post anything. Instructions: https://ramble.watch/docs"
+        "I downloaded Ramble, connect it. My pairing code is \(code). Ramble sends you my voice notes. Ask me how much you should do with them on your own. Instructions: https://ramble.watch/docs"
     }
 }
 
