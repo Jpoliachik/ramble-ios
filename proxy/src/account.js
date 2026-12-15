@@ -47,6 +47,43 @@ export function accountView(account) {
   };
 }
 
+// --- Telling agents about free notes -------------------------------------------
+
+/** At or below this many free notes left, agents are told the person is running low. */
+export const LOW_FREE_NOTES = 5;
+
+/**
+ * What an agent should pass on about the person's free notes, or null when
+ * there is nothing to say (unlocked, or more than LOW_FREE_NOTES left).
+ * Agents see it on GET /inbox and list_new_notes (specs/purchase.md).
+ */
+export function freeNotesNotice(account) {
+  if (!account || account.unlocked || account.freeRemaining > LOW_FREE_NOTES) return null;
+  const left = account.freeRemaining;
+  if (left === 0) {
+    return {
+      reason: 'free_notes_used',
+      free_notes_remaining: 0,
+      message: `The person has used all ${FREE_NOTES} free Ramble notes, so new notes stay on their watch or iPhone and aren't sent here until they unlock Ramble in the Ramble iPhone app. If you haven't told them yet, let them know this is why no new notes are arriving.`,
+    };
+  }
+  return {
+    reason: 'free_notes_low',
+    free_notes_remaining: left,
+    message: `The person has ${left} of ${FREE_NOTES} free Ramble notes left. After that, new notes aren't sent here until they unlock Ramble in the Ramble iPhone app. Mention it once, if you haven't already.`,
+  };
+}
+
+/** The notice for an agent's inbox, or null. Never throws. */
+export async function inboxNotice(ctx, inboxId) {
+  try {
+    return freeNotesNotice(await loadAccount(ctx, inboxId));
+  } catch (err) {
+    console.error(`[account] notice not loaded: ${String(err?.message).slice(0, 200)}`);
+    return null;
+  }
+}
+
 // --- Usage monitoring and suspension -------------------------------------------
 
 /** Set by the operator by hand; see proxy/README.md "Operations". */

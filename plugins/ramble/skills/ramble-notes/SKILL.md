@@ -9,7 +9,7 @@ Ramble holds voice notes the person recorded on their Apple Watch or iPhone, alr
 
 ## The loop
 
-1. Call `list_new_notes`. If it's empty, say so in one line and stop.
+1. Call `list_new_notes`. If the result has a `notice` you haven't already passed on to the person, tell them in one line, once. If there are no notes, say so in one line and stop.
 2. Work through the notes oldest first, since later notes can build on or correct earlier ones. Read a note with `get_note` when its preview ends in "…".
 3. Deal with the note (see below).
 4. Call `mark_handled` for that note right away, before moving to the next one. If you stop partway, the notes you finished stay finished and the rest are still waiting.

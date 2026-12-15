@@ -357,6 +357,19 @@ describe('MCP', () => {
     assert.deepEqual(tools.map((t) => t.annotations.destructiveHint), [false, false, true]);
   });
 
+  it('tells the agent when free notes run low or out, never just an empty list', async () => {
+    const { token } = await setup();
+    const list = async () => (await tool(token, 'list_new_notes')).structuredContent;
+    assert.equal((await list()).notice, undefined);
+    h.db.sqlite.exec('UPDATE inboxes SET free_notes_used = 24');
+    assert.deepEqual({ ...(await list()).notice, message: undefined }, { reason: 'free_notes_low', free_notes_remaining: 1, message: undefined });
+    h.db.sqlite.exec('UPDATE inboxes SET free_notes_used = 25');
+    const out = await tool(token, 'list_new_notes');
+    assert.deepEqual(out.structuredContent.notes, []);
+    assert.equal(out.structuredContent.notice.reason, 'free_notes_used');
+    assert.match(out.content[0].text, /used all 25 free Ramble notes/);
+  });
+
   it('lists new notes newest first, reads one, marks it handled', async () => {
     const { secret, token } = await setup();
     await say(secret, 1, 'first');

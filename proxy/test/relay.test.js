@@ -415,3 +415,27 @@ describe('wake-up hooks', () => {
     assert.equal(cleanName(5), null);
   });
 });
+
+describe('free notes notice', () => {
+  it('is left out with more than 5 free notes, then says low, then used up, and goes after the unlock', async () => {
+    const { unlockTx } = await import('./harness.js');
+    const { secret, agent } = await setup();
+    assert.equal((await pull(agent)).notice, undefined);
+
+    h.db.sqlite.exec('UPDATE inboxes SET free_notes_used = 20');
+    const low = (await pull(agent)).notice;
+    assert.equal(low.reason, 'free_notes_low');
+    assert.equal(low.free_notes_remaining, 5);
+    assert.match(low.message, /5 of 25 free Ramble notes left/);
+
+    h.db.sqlite.exec('UPDATE inboxes SET free_notes_used = 25');
+    const used = await pull(agent);
+    assert.deepEqual(used.items, []);
+    assert.equal(used.notice.reason, 'free_notes_used');
+    assert.equal(used.notice.free_notes_remaining, 0);
+    assert.match(used.notice.message, /unlock Ramble/);
+
+    await h.call('POST', '/entitlement', { auth: secret, body: { signed_transaction: unlockTx() } });
+    assert.equal((await pull(agent)).notice, undefined);
+  });
+});

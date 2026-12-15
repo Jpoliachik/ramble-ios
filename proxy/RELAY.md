@@ -40,12 +40,14 @@ Send `Authorization: Bearer rmba_…`. `bearer <token>` and the bare token also 
 
 | Method | Path | Body → Response |
 |---|---|---|
-| `GET` | `/inbox` | → `{"items": [{"id", "recording_id", "created_at", "received_at", "duration", "transcription", "note"}], "has_more"}` |
+| `GET` | `/inbox` | → `{"items": [{"id", "recording_id", "created_at", "received_at", "duration", "transcription", "note"}], "has_more", "notice"?}` |
 | `POST` | `/inbox/ack` | `{"ids": [1–500 integers]}` → `{"deleted": <n>}` |
 | `GET` | `/agent` | → `{"name", "hook": null \| {"url", "header_names", "last_ping_at", "last_status"}}` |
 | `PATCH` | `/agent` | `{"name"?, "hook"?: {"url", "headers"} \| null}` → same shape as `GET /agent` |
 
 `GET /inbox` returns only this agent's copies, oldest first, up to 50. Unacked items come back on every pull; if `has_more` is true, ack and pull again.
+
+While the person is low on or out of free notes (5 or fewer left, no unlock), the response also has `"notice": {"reason", "free_notes_remaining", "message"}`, with `reason` `free_notes_low` or `free_notes_used`. Pass the `message` on to the person once, not on every pull. Out of free notes, new notes wait on their devices until they unlock Ramble in the iPhone app, so an empty `items` with this notice means "nothing new until they unlock", not "nothing recorded".
 
 | Field | Meaning |
 |---|---|

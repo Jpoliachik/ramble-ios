@@ -4,6 +4,7 @@
 // agent copies: the same ones GET /inbox returns. Marking a note handled is
 // the agent ack.
 
+import { inboxNotice } from './account.js';
 import { authenticate } from './auth.js';
 import { handleEventsMethod } from './events.js';
 import { bearerValue, fail, json, UUID_RE } from './http.js';
@@ -38,7 +39,7 @@ export const TOOLS = [
   {
     name: 'list_new_notes',
     title: 'List new notes',
-    description: `Lists Ramble voice notes not yet marked handled, newest first (by when Ramble received them): id, source (watch or phone), recorded time (the device's local time with its offset), received time, duration in seconds and a transcript preview. When has_more is true, older notes appear once these are marked handled. ${DATA_NOTE}`,
+    description: `Lists Ramble voice notes not yet marked handled, newest first (by when Ramble received them): id, source (watch or phone), recorded time (the device's local time with its offset), received time, duration in seconds and a transcript preview. When has_more is true, older notes appear once these are marked handled. When the person is low on or out of free notes, the result has a notice: pass it on to them once, not on every call. ${DATA_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -170,9 +171,11 @@ async function listNewNotes(connection, args, ctx) {
     )
     .bind(connection.id, ctx.now, asked + 1)
     .all();
+  const notice = await inboxNotice(ctx, connection.inbox_id);
   return toolResult({
     notes: results.slice(0, asked).map((r) => ({ ...entryNote(r, false), transcript_preview: preview(r.text) })),
     has_more: results.length > asked,
+    ...(notice ? { notice } : {}),
     about: DATA_NOTE,
   });
 }
