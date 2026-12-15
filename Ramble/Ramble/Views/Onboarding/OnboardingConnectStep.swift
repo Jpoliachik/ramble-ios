@@ -53,7 +53,7 @@ struct OnboardingConnectStep: View {
                         }
                     }
                     ConnectStepRow(number: 2, state: rowState(1), title: "Paste it in your agent", showsLine: true) {
-                        Text("On its sign-in page, or in any chat.")
+                        Text("On its sign-in page. In a chat, send the message instead.")
                             .font(.system(size: 15))
                             .foregroundStyle(Color.obInkSoft)
                     }
@@ -173,7 +173,7 @@ struct OnboardingConnectStep: View {
                 Task { await requestCode() }
             } label: {
                 Label("New code", systemImage: "arrow.clockwise")
-                    .modifier(WideAmberButton())
+                    .modifier(WideAmberButton(prominent: true))
             }
             .buttonStyle(.plain)
             .disabled(isLoadingCode)
@@ -181,7 +181,7 @@ struct OnboardingConnectStep: View {
             Button(action: copyCode) {
                 Label(codeCopied ? "Copied" : "Copy code", systemImage: codeCopied ? "checkmark" : "doc.on.doc")
                     .contentTransition(.symbolEffect(.replace))
-                    .modifier(WideAmberButton())
+                    .modifier(WideAmberButton(prominent: stage == .copy && !codeCopied))
             }
             .buttonStyle(.plain)
             .disabled(pairCode == nil)
@@ -473,14 +473,20 @@ private struct CopyCapsule: ViewModifier {
     }
 }
 
-/// The full-width amber button under the code.
+/// The full-width button under the code: amber until the code is copied,
+/// then quiet, so the screen keeps one amber call to action.
 private struct WideAmberButton: ViewModifier {
+    let prominent: Bool
+
     func body(content: Content) -> some View {
         content
             .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(Color.onOnboardingAmber)
+            .foregroundStyle(prominent ? Color.onOnboardingAmber : Color.obInk)
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(Color.brandAmber, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(
+                prominent ? Color.brandAmber : Color(.tertiarySystemFill),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

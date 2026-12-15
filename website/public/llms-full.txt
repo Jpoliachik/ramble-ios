@@ -19,7 +19,7 @@ Ramble's server is a relay, not an archive. Your audio is sent to a transcriptio
 If the agent supports remote MCP servers (often called custom connectors, with OAuth sign-in), the user can add Ramble there instead. The agent's platform calls Ramble for it, so this also works when the agent's own sandbox can't reach api.ramble.watch.
 
 1. In the agent's settings, add a custom connector with the URL https://api.ramble.watch/mcp.
-2. A Ramble sign-in page opens. In the Ramble app: Settings → Your agent → Connect, tap Copy code, and paste it there.
+2. A Ramble sign-in page opens. In the Ramble app: Settings → Your agent → Connect, tap the code to copy it, and paste it there.
 3. Back in the agent, it's connected. It shows in Your agent like any other agent, and Disconnect works the same.
 
 Tools:

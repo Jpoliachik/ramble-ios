@@ -398,7 +398,8 @@ const BOXES_SCRIPT = `(() => {
   const label = document.getElementById('code_label');
   const asCode = (text) => {
     const t = String(text).trim();
-    const m = t.match(/\\b([2-9A-Z]{4})-([2-9A-Z]{4})-([2-9A-Z]{4})\\b/i);
+    // Not a run inside a longer dashed string, such as a grouped review code.
+    const m = t.match(/(?<![-\\w])([2-9A-Z]{4})-([2-9A-Z]{4})-([2-9A-Z]{4})(?![-\\w])/i);
     if (m) return m.slice(1).map((s) => s.toUpperCase());
     const bare = t.replace(/[\\s-]/g, '').toUpperCase();
     return /^[2-9A-Z]{12}$/.test(bare) ? [bare.slice(0, 4), bare.slice(4, 8), bare.slice(8)] : null;

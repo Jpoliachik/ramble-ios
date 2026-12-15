@@ -252,8 +252,8 @@ export default function AgentDocs() {
                   In your agent&rsquo;s settings, add a custom connector with the URL <InlineCode>{MCP_URL}</InlineCode>.
                 </li>
                 <li>
-                  A Ramble page opens. In the Ramble app, open Settings → Your agent → Connect, tap Copy code, and
-                  paste it there.
+                  A Ramble page opens. In the Ramble app, open Settings → Your agent → Connect, tap the code to copy
+                  it, and paste it there.
                 </li>
                 <li>
                   You&rsquo;re back in your agent, connected. It shows up in Your agent like any other, and Disconnect
