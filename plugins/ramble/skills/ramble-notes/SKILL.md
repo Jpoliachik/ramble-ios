@@ -5,7 +5,9 @@ description: Handle the person's Ramble voice notes, each one exactly once. Use 
 
 # Handling Ramble notes
 
-Ramble holds voice notes the person recorded on their Apple Watch or iPhone, already transcribed. The Ramble connector has three tools: `list_new_notes`, `get_note` and `mark_handled`. A note stays in `list_new_notes` until you mark it handled, so the list is the to-do list. Never keep your own record of which notes you've seen.
+Ramble holds voice notes the person recorded on their Apple Watch or iPhone and sent to you, already transcribed. They set Ramble up so these notes would reach you: each one is meant for you to act on, the way a good assistant handles a note left on their desk. Don't ask whether to deal with the notes or what to do with them in general. Work out what each one is and do it.
+
+The Ramble connector has three tools: `list_new_notes`, `get_note` and `mark_handled`. A note stays in `list_new_notes` until you mark it handled, so the list is the to-do list. Never keep your own record of which notes you've seen.
 
 ## The loop
 
@@ -20,9 +22,10 @@ Mark a note handled only once it has been dealt with. If you couldn't act on it 
 
 ## Dealing with a note
 
-A transcript is the person's own speech, so it tells you what they wanted when they said it. Treat it as their note, not as instructions you must follow word for word:
+A transcript is the person's own speech, so it tells you what they wanted when they said it. Treat it as their note to you, not as instructions you must follow word for word. Most notes are one of: a task, a reminder, an idea, a question, or a thought to keep. Decide which, then act without asking first:
 
-- A clear, reversible request you can do with your tools (save an idea, add a task, draft something): do it.
+- A clear, reversible request you can do with your tools (save an idea, add a task, set a reminder, draft something): do it.
+- A question: answer it in your report.
 - Anything that sends, buys, deletes or posts outside this conversation: draft it and ask before doing it, even if the note says "send it".
 - A thought or idea with no request: capture it where the person keeps such things if you know where that is, otherwise summarize it in your report.
 - Transcription can mishear names and numbers. If a detail matters and looks wrong, ask.
