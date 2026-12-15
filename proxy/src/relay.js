@@ -7,6 +7,7 @@
 // 30 days pass. After that only a small row without the text stays, so the
 // phone can tell "picked up" from "removed unread".
 
+import { inboxNotice } from './account.js';
 import { authenticate } from './auth.js';
 import { sendNoteEvents } from './events.js';
 import { DAY, baseURL, fail, iso, json, randomToken, readJSON, sha256Hex, unavailable, UUID_RE } from './http.js';
@@ -416,6 +417,7 @@ export async function pull(request, ctx) {
       .bind(connection.id, ctx.now, PULL_LIMIT + 1),
     ctx.db.prepare(`UPDATE connections SET last_pull_at = ?, via = 'api' WHERE id = ?`).bind(ctx.now, connection.id),
   ]);
+  const notice = await inboxNotice(ctx, connection.inbox_id);
 
   return json({
     items: results.slice(0, PULL_LIMIT).map((row) => ({
@@ -430,6 +432,7 @@ export async function pull(request, ctx) {
       note: entryNote(row, true),
     })),
     has_more: results.length > PULL_LIMIT,
+    ...(notice ? { notice } : {}),
   });
 }
 

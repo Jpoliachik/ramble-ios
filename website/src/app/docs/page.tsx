@@ -52,8 +52,8 @@ There are two ways to connect. Pick the one your platform supports:
    connection is the empty checks, not the transcripts. Make the check as cheap
    as you can: a small script, hook, or scheduled HTTP fetch that runs without
    you, calls GET /inbox with "Authorization: Bearer <token>", and wakes you
-   only when "items" is not empty. Every 1 to 5 minutes is fine for a check
-   like that. Only if your platform can't run anything without you, schedule
+   only when "items" is not empty or a "notice" first appears. Every 1 to 5
+   minutes is fine for a check like that. Only if your platform can't run anything without you, schedule
    your own run instead. Hourly or even daily is fine (nothing expires for
    ${RETENTION}), and tell me how often you'll check.
    If you can receive webhooks (an HTTPS URL that starts a run), also register
@@ -69,7 +69,8 @@ There are two ways to connect. Pick the one your platform supports:
 
 4. Ack. POST {"ids": [...]} to /inbox/ack with the ids you handled. That deletes
    them. Anything not acked comes back on the next check. If "has_more" is
-   true, check again right away.
+   true, check again right away. If the response has a "notice", I'm low on
+   or out of free notes: pass its "message" on to me.
 
 5. Only 401 means stop. 401 means I disconnected you: stop checking and tell
    me. A 429 means slow down: wait the seconds in the Retry-After header.

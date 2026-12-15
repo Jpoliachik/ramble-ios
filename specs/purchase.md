@@ -91,6 +91,24 @@ When an inbox becomes unlocked, every device SHALL upload its held notes with no
 - WHEN the person buys the unlock on the iPhone and the watch hears about it
 - THEN the watch uploads the 4 notes and they transcribe as usual
 
+### Requirement: Agents are told when free notes run low or out
+While an inbox has no unlock and 5 or fewer free notes left, every agent check (`GET /inbox` in relay-api.md, `list_new_notes` in connector.md) SHALL carry `"notice": {"reason", "free_notes_remaining", "message"}`. With 1–5 left, `reason` is "free_notes_low" and `message` reads "The person has N of 25 free Ramble notes left. After that, new notes aren't sent here until they unlock Ramble in the Ramble iPhone app (a one-time purchase). Let them know." With none left, `reason` is "free_notes_used" and `message` reads "The person has used all 25 free Ramble notes, so new notes stay on their watch or iPhone and aren't sent here until they unlock Ramble in the Ramble iPhone app (a one-time purchase). Tell them: this is why no new notes are arriving." With more than 5 left, or once unlocked, `notice` SHALL be left out. The notice SHALL NOT state a price or anything about fair use or suspension.
+
+#### Scenario: Running low
+- GIVEN a locked inbox with 3 free notes left
+- WHEN its agent calls `list_new_notes`
+- THEN the result carries a "free_notes_low" notice with `free_notes_remaining` 3
+
+#### Scenario: Out of free notes, nothing waiting
+- GIVEN a locked inbox with 0 free notes left and no copies waiting for its agent
+- WHEN the agent pulls
+- THEN it gets no items and a "free_notes_used" notice, never just an empty list
+
+#### Scenario: Unlocked
+- GIVEN an inbox that was out of free notes
+- WHEN the person unlocks Ramble and the agent checks again
+- THEN the result has no notice
+
 ## The unlock purchase
 
 ### Requirement: One-time unlock, no subscription
