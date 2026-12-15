@@ -18,7 +18,7 @@ The full contract, including the phone and watch endpoints, is `specs/relay-api.
 
 ## Pairing
 
-In Ramble on iPhone, Settings → Your agent → Connect your agent makes a pairing code and copies this message for the person to paste to their agent:
+In Ramble on iPhone, Settings → Your agent → Connect your agent makes a pairing code. "Copy code" copies the code alone, for a connector's sign-in page; "Copy message" copies this message for the person to paste to their agent in a chat:
 
 ```
 I downloaded Ramble, connect it. My pairing code is K7QX-MP4D-HN3R. Instructions: https://ramble.watch/docs

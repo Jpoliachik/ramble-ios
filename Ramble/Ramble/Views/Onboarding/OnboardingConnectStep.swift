@@ -2,9 +2,10 @@
 //  OnboardingConnectStep.swift
 //  Ramble
 //
-//  Connect an agent on one screen: 1 copy the message, 2 paste it to your
-//  agent, 3 wait for it to connect. The steps fill in as you go and the
-//  message never leaves, so it can be copied again at any point. Continue
+//  Connect an agent on one screen: 1 copy the code (or the whole message,
+//  for a chat), 2 paste it in your agent, 3 wait for it to connect. The steps
+//  fill in as you go and the code never leaves, so it can be copied again at
+//  any point. Continue
 //  stays disabled until the relay reports a new connection.
 //
 //  The relay is only checked while this screen is up and a code is live,
@@ -45,18 +46,16 @@ struct OnboardingConnectStep: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    ConnectStepRow(number: 1, state: rowState(0), title: "Copy this message", showsLine: true) {
-                        messageBox
-                    }
-                    ConnectStepRow(number: 2, state: rowState(1), title: "Paste it to your agent", showsLine: true) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Send it in any chat with your agent.")
-                                .font(.system(size: 15))
-                                .foregroundStyle(Color.obInkSoft)
-                            Text("Sign-in page? Tap the code to copy just that.")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Color.obInkFaint)
+                    ConnectStepRow(number: 1, state: rowState(0), title: "Copy your code", showsLine: true) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            codeBox
+                            messageBox
                         }
+                    }
+                    ConnectStepRow(number: 2, state: rowState(1), title: "Paste it in your agent", showsLine: true) {
+                        Text("On its sign-in page, or in any chat.")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color.obInkSoft)
                     }
                     ConnectStepRow(
                         number: 3,
@@ -112,46 +111,23 @@ struct OnboardingConnectStep: View {
 
     // MARK: - Pieces
 
-    private var messageBox: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            messageText
-                .font(.system(size: 15))
-                .foregroundStyle(Color.obInk)
-                .tint(chipTextColor)
-                .fixedSize(horizontal: false, vertical: true)
-                .redacted(reason: pairCode == nil ? .placeholder : [])
-                .environment(\.openURL, OpenURLAction { url in
-                    guard url.scheme == Self.copyCodeScheme else { return .systemAction }
-                    copyCode()
-                    return .handled
-                })
-                .accessibilityAction(named: "Copy code") { copyCode() }
-
+    /// The code in three groups of four, the same shape as the sign-in page's
+    /// boxes, with "Copy code" as the main button. Tapping the code copies it too.
+    private var codeBox: some View {
+        VStack(spacing: 12) {
+            codeGroups
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let remaining = pairCode.map { Int($0.expiresAt.timeIntervalSince(context.date)) } ?? 0
                 let expired = pairCode != nil && remaining <= 0
-                let meta = Text(metaText(remaining: remaining, expired: expired))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.obInkFaint)
-                    .monospacedDigit()
-                // "Copy message" and the countdown share a row when they fit,
-                // and stack on a narrow phone or at large text sizes. The
-                // button keeps the width of its longest label, so the layout
-                // doesn't jump when the label changes to "Copy again".
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        meta.fixedSize()
-                        Spacer(minLength: 8)
-                        steadyCopyButton(expired: expired, alignment: .trailing).fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        meta
-                        steadyCopyButton(expired: expired, alignment: .leading)
-                    }
+                VStack(spacing: 8) {
+                    copyCodeButton(expired: expired)
+                    Text(metaText(remaining: remaining, expired: expired))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.obInkFaint)
+                        .monospacedDigit()
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -160,74 +136,110 @@ struct OnboardingConnectStep: View {
         .padding(.top, 8)
     }
 
-    private static let copyCodeScheme = "ramble-copy-code"
-
-    private var chipTextColor: Color {
-        codeCopied ? Color.onOnboardingAmber : Color.codeChipText
-    }
-
-    /// The message with the pairing code as a tappable amber chip that copies
-    /// just the code, for connector sign-in pages.
-    private var messageText: Text {
-        let code = pairCode?.code ?? "XXXX-XXXX-XXXX"
-        let parts = PairingMessage.text(code: code).components(separatedBy: code)
-        let before = AttributedString(parts.first ?? "")
-        let after = AttributedString(parts.count > 1 ? parts[1] : "")
-
-        // Word joiners keep the code on one line instead of breaking at a dash.
-        // Narrow no-break spaces pad the amber fill around the code.
-        let unbroken = code.replacingOccurrences(of: "-", with: "\u{2060}-\u{2060}")
-        var chip = AttributedString("\u{202F}\(unbroken)\u{202F}")
-        chip.font = .system(size: 15, weight: .semibold, design: .monospaced)
-        chip.foregroundColor = chipTextColor
-        // After a copy the chip fills solid amber for 2 seconds. Nothing is
-        // added to the text, so the message never reflows under the finger.
-        chip.backgroundColor = codeCopied ? Color.brandAmber : Color.brandAmberSoft
-        chip.link = URL(string: "\(Self.copyCodeScheme):code")
-
-        return Text("\(before)\(chip)\(after)")
-    }
-
-    private func metaText(remaining: Int, expired: Bool) -> String {
-        if pairCode == nil { return isLoadingCode ? "Getting a code…" : " " }
-        if expired { return "This code expired" }
-        return "Works once · \(remaining / 60):\(String(format: "%02d", remaining % 60)) left"
-    }
-
-    private func steadyCopyButton(expired: Bool, alignment: Alignment) -> some View {
-        ZStack(alignment: alignment) {
-            Label("Copy message", systemImage: "doc.on.doc")
-                .modifier(CopyCapsule(prominent: false))
-                .hidden()
-            copyButton(expired: expired)
+    private var codeGroups: some View {
+        let groups = (pairCode?.code ?? "XXXX-XXXX-XXXX").split(separator: "-").map(String.init)
+        return HStack(spacing: 5) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                if index > 0 {
+                    Text("–")
+                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color.codeChipText)
+                }
+                Text(group)
+                    .font(.system(size: 20, weight: .bold, design: .monospaced))
+                    .tracking(3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .foregroundStyle(codeCopied ? Color.onOnboardingAmber : Color.obInk)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(
+                        codeCopied ? Color.brandAmber : Color.brandAmberSoft,
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
+            }
         }
+        .redacted(reason: pairCode == nil ? .placeholder : [])
+        .contentShape(Rectangle())
+        .onTapGesture { copyCode() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pairCode.map { "Pairing code, \($0.code)" } ?? "Pairing code")
+        .accessibilityAction(named: "Copy code") { copyCode() }
     }
 
     @ViewBuilder
-    private func copyButton(expired: Bool) -> some View {
+    private func copyCodeButton(expired: Bool) -> some View {
         if expired {
             Button {
                 Task { await requestCode() }
             } label: {
                 Label("New code", systemImage: "arrow.clockwise")
-                    .modifier(CopyCapsule(prominent: true))
+                    .modifier(WideAmberButton())
             }
             .buttonStyle(.plain)
             .disabled(isLoadingCode)
         } else {
-            Button(action: copy) {
-                Label(copyTitle, systemImage: justCopied ? "checkmark" : "doc.on.doc")
+            Button(action: copyCode) {
+                Label(codeCopied ? "Copied" : "Copy code", systemImage: codeCopied ? "checkmark" : "doc.on.doc")
                     .contentTransition(.symbolEffect(.replace))
-                    .modifier(CopyCapsule(prominent: stage == .copy && !justCopied))
+                    .modifier(WideAmberButton())
             }
             .buttonStyle(.plain)
             .disabled(pairCode == nil)
         }
     }
 
-    private var copyTitle: String {
-        if justCopied { return "Copied" }
-        return stage == .copy ? "Copy message" : "Copy again"
+    /// The whole message, for agents you talk to in a chat. Secondary to the
+    /// code, with its own Copy button.
+    private var messageBox: some View {
+        let message = PairingMessage.text(code: pairCode?.code ?? "XXXX-XXXX-XXXX")
+        return VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    messageTitle.fixedSize()
+                    Spacer(minLength: 8)
+                    copyMessageButton.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    messageTitle
+                    copyMessageButton
+                }
+            }
+            Text("\u{201C}\(message)\u{201D}")
+                .font(.system(size: 13))
+                .foregroundStyle(Color.obInkFaint)
+                .fixedSize(horizontal: false, vertical: true)
+                .redacted(reason: pairCode == nil ? .placeholder : [])
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.obHair, lineWidth: 1)
+        )
+    }
+
+    private var messageTitle: some View {
+        Text("Pasting into a chat?")
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Color.obInkSoft)
+    }
+
+    private var copyMessageButton: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Button(action: copy) {
+                Label(justCopied ? "Copied" : "Copy message", systemImage: justCopied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
+                    .modifier(CopyCapsule(prominent: false))
+            }
+            .buttonStyle(.plain)
+            .disabled(pairCode.map { $0.expiresAt <= context.date } ?? true)
+        }
+    }
+
+    private func metaText(remaining: Int, expired: Bool) -> String {
+        if pairCode == nil { return isLoadingCode ? "Getting a code…" : " " }
+        if expired { return "This code expired" }
+        return "Works once · \(remaining / 60):\(String(format: "%02d", remaining % 60)) left"
     }
 
     private var stepThreeTitle: String {
@@ -268,8 +280,9 @@ struct OnboardingConnectStep: View {
 
     // MARK: - Actions
 
+    /// Copies the whole message, for an agent you talk to in a chat.
     private func copy() {
-        guard let pairCode else { return }
+        guard let pairCode, pairCode.expiresAt > .now else { return }
         UIPasteboard.general.string = PairingMessage.text(code: pairCode.code)
         HapticService.success()
         justCopied = true
@@ -460,9 +473,21 @@ private struct CopyCapsule: ViewModifier {
     }
 }
 
+/// The full-width amber button under the code.
+private struct WideAmberButton: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Color.onOnboardingAmber)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(Color.brandAmber, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
 private extension Color {
-    /// Amber for the code chip's text: #b45309 in light, a lighter amber in
-    /// dark, so it reads on the soft amber fill.
+    /// Amber for the dashes between the code's groups: #b45309 in light, a
+    /// lighter amber in dark.
     static let codeChipText = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0xFB / 255, green: 0xBF / 255, blue: 0x5A / 255, alpha: 1)

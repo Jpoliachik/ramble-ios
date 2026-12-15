@@ -13,19 +13,19 @@ The iPhone SHALL make a pairing code only when its Connect screen opens, from on
 - WHEN the person opens Settings → "Your agent"
 - THEN they see "No agent yet", "Notes stay on your iPhone until you connect one. It sets itself up from one message.", "Works with Muse, Grok Bot, ChatGPT and more" and a "Connect your agent" button, and no pairing code exists
 
-### Requirement: One copy-paste message pairs the agent
-The Connect screen SHALL show three steps, "Copy this message", "Paste it to your agent" and "Wait for it to connect", and a message copied with one tap: "I downloaded Ramble, connect it. My pairing code is <code>. Instructions: https://ramble.watch/docs". The button under the message SHALL read "Copy message". Inside the message, the code SHALL show as an amber monospaced chip that copies only the code when tapped, for a connector's sign-in page, and step 2 SHALL add "Sign-in page? Tap the code to copy just that." under "Send it in any chat with your agent."
+### Requirement: One copied code or message pairs the agent
+The Connect screen SHALL show three steps, "Copy your code", "Paste it in your agent" ("On its sign-in page, or in any chat.") and "Wait for it to connect". Step 1 SHALL show the code large, as three amber-tinted boxes of four monospaced characters joined by dashes, the same shape as the connector sign-in page's boxes, with a full-width "Copy code" button and the countdown under it. Below that, "Pasting into a chat?" SHALL have its own "Copy message" button and show the message it copies: "I downloaded Ramble, connect it. My pairing code is <code>. Instructions: https://ramble.watch/docs". Tapping the code copies it too. Each button reads "Copied" for 2 seconds after a copy.
 
-#### Scenario: Copying and pasting
+#### Scenario: Copying the code
+- GIVEN the Connect screen shows the live code K7QX-MP4D-2HNV
+- WHEN the person taps "Copy code"
+- THEN only "K7QX-MP4D-2HNV" is on the clipboard, with a success haptic, the boxes fill solid amber for 2 seconds, and step 2 is next
+
+#### Scenario: Copying the message for a chat
 - GIVEN the Connect screen shows a live code
 - WHEN the person taps "Copy message", leaves Ramble, and comes back
-- THEN the message was put on the clipboard with a success haptic, and the button reads "Copy again"
+- THEN the message was put on the clipboard with a success haptic
 - AND step 3 reads "Waiting for your agent" with "Usually under a minute."
-
-#### Scenario: Copying just the code
-- GIVEN the Connect screen shows the live code K7QX-MP4D-2HNV
-- WHEN the person taps the code in the message
-- THEN only "K7QX-MP4D-2HNV" is on the clipboard, with a success haptic, the chip fills solid amber for 2 seconds without moving the text, and step 2 is next
 
 ### Requirement: Codes work once and expire after 10 minutes
 A pairing code SHALL connect one agent and stay valid for 10 minutes after it is made, even if the Connect screen closes. The screen counts down ("Works once · 5:30 left"). Code length and format are in [relay-api.md](relay-api.md).
@@ -33,7 +33,7 @@ A pairing code SHALL connect one agent and stay valid for 10 minutes after it is
 #### Scenario: Expiry
 - GIVEN a code was made 10 minutes ago and no agent used it
 - WHEN the countdown reaches zero
-- THEN the box reads "This code expired" and the Copy button becomes "New code"
+- THEN the countdown reads "This code expired", "Copy code" becomes "New code", and "Copy message" is off until there is a new code
 
 ### Requirement: A key is handed out once
 The relay SHALL return an agent's key only in the answer to the exchange that used the code. Nobody, including the agent that paired, can read a key back from the relay later.

@@ -136,6 +136,27 @@ describe('sign-in', () => {
     assert.match(res.headers.get('Content-Security-Policy'), /form-action 'self' https:;/);
   });
 
+  it('walks a first-timer through getting the code, and only its own script runs', async () => {
+    const clientId = await registerClient();
+    const res = await send('GET', `/authorize?${new URLSearchParams(await authParams(clientId))}`);
+    assert.match(res.text, /Get Ramble on your iPhone/);
+    assert.match(res.text, /href="https:\/\/apps\.apple\.com\/app\/id6761857751"/);
+    assert.match(res.text, /aria-label="QR code for Ramble on the App Store"/);
+    assert.match(res.text, /Settings → Your agent → Connect/);
+    assert.match(res.text, /Tap the code to copy it/);
+    assert.match(res.text, /No rush\. Take your time setting up\./);
+    assert.match(res.text, /name="apple-itunes-app" content="app-id=6761857751"/);
+    // Three 4-character boxes, with the textarea as the real field.
+    assert.equal(res.text.match(/placeholder="XXXX"/g).length, 3);
+    assert.match(res.text, /<textarea id="pairing_code" name="pairing_code"/);
+    const csp = res.headers.get('Content-Security-Policy');
+    const nonce = csp.match(/script-src 'nonce-([^']+)'/)[1];
+    assert.match(res.text, new RegExp(`<script nonce="${nonce}">`));
+    assert.match(csp, /img-src data:;/);
+    const again = await send('GET', `/authorize?${new URLSearchParams(await authParams(clientId))}`);
+    assert.notEqual(again.headers.get('Content-Security-Policy').match(/nonce-([^']+)/)[1], nonce);
+  });
+
   it('always shows where the browser goes next, for any agent', async () => {
     const clientId = await registerClient({ redirect_uris: ['https://evil.example/cb'] });
     const q = new URLSearchParams({ ...(await authParams(clientId)), redirect_uri: 'https://evil.example/cb' });
