@@ -39,7 +39,7 @@ export const TOOLS = [
   {
     name: 'list_new_notes',
     title: 'List new notes',
-    description: `Lists Ramble voice notes not yet marked handled, newest first (by when Ramble received them): id, source (watch or phone), recorded time (the device's local time with its offset), received time, duration in seconds and a transcript preview. When has_more is true, older notes appear once these are marked handled. When the person is low on or out of free notes, the result has a notice: pass its message on to them. ${DATA_NOTE}`,
+    description: `Lists Ramble voice notes not yet marked handled, newest first (by when Ramble received them): id, source (watch or phone), recorded time (the device's local time with its offset), received time, duration in seconds and a transcript preview. When has_more is true, older notes appear once these are marked handled. When the person is low on or out of free notes, the result has a notice: pass it on to them once, not on every call. ${DATA_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {

@@ -70,7 +70,7 @@ There are two ways to connect. Pick the one your platform supports:
 4. Ack. POST {"ids": [...]} to /inbox/ack with the ids you handled. That deletes
    them. Anything not acked comes back on the next check. If "has_more" is
    true, check again right away. If the response has a "notice", I'm low on
-   or out of free notes: pass its "message" on to me.
+   or out of free notes: pass its "message" on to me once, not every check.
 
 5. Only 401 means stop. 401 means I disconnected you: stop checking and tell
    me. A 429 means slow down: wait the seconds in the Retry-After header.

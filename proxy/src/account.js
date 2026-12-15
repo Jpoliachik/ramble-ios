@@ -64,13 +64,13 @@ export function freeNotesNotice(account) {
     return {
       reason: 'free_notes_used',
       free_notes_remaining: 0,
-      message: `The person has used all ${FREE_NOTES} free Ramble notes, so new notes stay on their watch or iPhone and aren't sent here until they unlock Ramble in the Ramble iPhone app (a one-time purchase). Tell them: this is why no new notes are arriving.`,
+      message: `The person has used all ${FREE_NOTES} free Ramble notes, so new notes stay on their watch or iPhone and aren't sent here until they unlock Ramble in the Ramble iPhone app. If you haven't told them yet, let them know this is why no new notes are arriving.`,
     };
   }
   return {
     reason: 'free_notes_low',
     free_notes_remaining: left,
-    message: `The person has ${left} of ${FREE_NOTES} free Ramble notes left. After that, new notes aren't sent here until they unlock Ramble in the Ramble iPhone app (a one-time purchase). Let them know.`,
+    message: `The person has ${left} of ${FREE_NOTES} free Ramble notes left. After that, new notes aren't sent here until they unlock Ramble in the Ramble iPhone app. Mention it once, if you haven't already.`,
   };
 }
 
