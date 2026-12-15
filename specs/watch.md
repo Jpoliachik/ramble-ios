@@ -90,6 +90,14 @@ Every stop SHALL save the note on the watch at once, play the success haptic, an
 - WHEN a phone call takes the microphone
 - THEN everything said so far is saved as a note, with the same haptic and check
 
+### Requirement: Music and other audio
+Opening Ramble or getting ready for the next note SHALL NOT pause music or other audio playing on the watch. Recording SHALL pause it, and every stop SHALL tell the paused app it can resume, without delaying the stop. Whether it resumes is up to that app.
+
+#### Scenario: Ramble over music
+- GIVEN music is playing from the watch
+- WHEN the person opens Ramble, records a note and stops
+- THEN the music keeps playing until recording starts, pauses for the note, and resumes after the stop
+
 ### Requirement: 60-minute cap
 From 55:00 the timer SHALL count down the time left with a minus sign (for example "−4:59"), and one notification haptic SHALL play at 55:00. At 60:00 the recording SHALL stop like any other stop. The server's length limit is in transcription.md.
 

@@ -30,7 +30,8 @@ final class WatchAudioRecorderService: NSObject, ObservableObject {
     /// Built and prepared ahead of time so a tap doesn't wait on file and
     /// encoder setup. Used at most once.
     private var preparedRecorder: AVAudioRecorder?
-    private var isCategoryConfigured = false
+    /// The category's mixWithOthers option as last set; nil before the first.
+    private var configuredMixWithOthers: Bool?
     private var recordingStartTime: Date?
     private var timer: Timer?
     private(set) var currentRecordingURL: URL?
@@ -90,11 +91,13 @@ final class WatchAudioRecorderService: NSObject, ObservableObject {
     // MARK: - Prewarm
 
     /// Does everything that doesn't need the mic yet. Cheap to call often;
-    /// it only builds a recorder when none is waiting. Doesn't activate the
-    /// session, so it never interrupts music or other audio.
+    /// it only builds a recorder when none is waiting. `prepareToRecord()`
+    /// can activate the session by itself, so the session is mixable here:
+    /// opening the app, or getting ready for the next note, never pauses
+    /// music or other audio.
     func prewarm() {
         guard !isRecording else { return }
-        try? configureCategoryIfNeeded()
+        try? configureCategory(mixWithOthers: true)
         if preparedRecorder == nil {
             preparedRecorder = makePreparedRecorder()
         }
@@ -102,10 +105,16 @@ final class WatchAudioRecorderService: NSObject, ObservableObject {
 
     /// Always the watch's own mic. No Bluetooth options: routing to AirPods
     /// means an HFP negotiation that can take a second or more on every start.
-    private func configureCategoryIfNeeded() throws {
-        guard !isCategoryConfigured else { return }
-        try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default)
-        isCategoryConfigured = true
+    /// Mixable while waiting; not mixable while recording, so music pauses
+    /// for the note and resumes when the session is deactivated after it.
+    private func configureCategory(mixWithOthers: Bool) throws {
+        guard configuredMixWithOthers != mixWithOthers else { return }
+        try AVAudioSession.sharedInstance().setCategory(
+            .playAndRecord,
+            mode: .default,
+            options: mixWithOthers ? [.mixWithOthers] : []
+        )
+        configuredMixWithOthers = mixWithOthers
     }
 
     private func makePreparedRecorder() -> AVAudioRecorder? {
@@ -145,7 +154,7 @@ final class WatchAudioRecorderService: NSObject, ObservableObject {
 
     func startRecording() throws -> URL {
         let session = AVAudioSession.sharedInstance()
-        try configureCategoryIfNeeded()
+        try configureCategory(mixWithOthers: false)
         try session.setActive(true)
 
         var recorder = preparedRecorder ?? makePreparedRecorder()
@@ -191,7 +200,9 @@ final class WatchAudioRecorderService: NSObject, ObservableObject {
         recordingStartTime = nil
         currentRecordingURL = nil
 
-        // Deactivate session so other audio can resume
+        // Deactivate the session and tell the app we interrupted (Music,
+        // a podcast) that it can resume. The next prewarm() is mixable, so
+        // it won't pause that audio again.
         try? AVAudioSession.sharedInstance().setActive(
             false,
             options: .notifyOthersOnDeactivation
