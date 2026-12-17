@@ -1,9 +1,10 @@
 // Transcription and formatting for uploaded notes. Behavior is
-// specs/transcription.md; this file is the one place that talks to Groq.
+// specs/transcription.md; this file is the one place that talks to the
+// providers: Cloudflare Workers AI first, Groq as the backup.
 
 export class TranscribeError extends Error {
-  // retryable: true = Groq overloaded/down/slow/key rejected or missing; try again later
-  // retryable: false = Groq rejected the audio itself (result "audio_rejected")
+  // retryable: true = providers overloaded/down/slow/misconfigured; try again later
+  // retryable: false = the audio itself was rejected (result "audio_rejected")
   constructor(message, { retryable, provider = null, status = null } = {}) {
     super(message);
     this.name = 'TranscribeError';
@@ -17,12 +18,16 @@ export class TranscribeError extends Error {
 
 // --- Configuration ---
 
-// The one provider and model, for everyone.
-export const PROVIDER = 'groq';
-export const MODEL = 'whisper-large-v3-turbo';
+// One model for everyone, Whisper v3 Turbo. Workers AI runs it inside
+// Cloudflare with no per-request audio limit tied to a plan; Groq's free plan
+// refuses long notes, so it is only the backup when Workers AI fails.
+export const PROVIDER = 'workers-ai';
+export const MODEL = '@cf/openai/whisper-large-v3-turbo';
+export const BACKUP_PROVIDER = 'groq';
+export const BACKUP_MODEL = 'whisper-large-v3-turbo';
 
-// The Groq call is given up after this long.
-export const PROVIDER_TIMEOUT_MS = 120_000;
+// Each provider call is given up after this long.
+export const PROVIDER_TIMEOUT_MS = 180_000;
 
 // The first attempt runs as the upload is accepted, inside the Worker's
 // waitUntil budget (about 30 seconds after the response), so its call gets
@@ -67,13 +72,17 @@ const MAX_ERROR_BODY = 200;
 
 // audio: ArrayBuffer of the stored note (AAC in MP4/M4A or raw ADTS AAC).
 // opts: { contentType, language, removeFillerWords, vocabulary }
-// env: GROQ_API_KEY.
-// deps: { fetch, timeoutMs }: timeoutMs for the call. The first attempt
-// passes the inline value.
+// env: AI (Workers AI binding), GROQ_API_KEY (backup; optional).
+// deps: { fetch, timeoutMs }: timeoutMs for each provider call. The first
+// attempt passes the inline value.
+//
+// Workers AI is tried first. If it fails for any reason, Groq is tried in the
+// same attempt when its key is set. The note fails for good only when the
+// last provider tried rejected the audio itself.
 //
 // Resolves { result: 'transcript' | 'no_speech', text, provider, model,
 //            durationSeconds, attempts }.
-//   durationSeconds: length Groq reported, or null if it gave none.
+//   durationSeconds: length the provider reported, or null if it gave none.
 //   attempts: [{ provider, outcome, status }], for alerts.
 // Rejects with TranscribeError (also carrying attempts).
 export async function transcribeNote(audio, opts = {}, env = {}, deps = {}) {
@@ -87,17 +96,31 @@ export async function transcribeNote(audio, opts = {}, env = {}, deps = {}) {
     removeFillerWords: opts.removeFillerWords === true,
   };
 
-  const outcome = await callGroq(audio, options, env, fetchFn, timeoutMs);
-  const attempts = [{ provider: PROVIDER, outcome: outcome.kind, status: outcome.status ?? null }];
+  const attempts = [];
+  let outcome = await callWorkersAI(audio, options, env, timeoutMs);
+  let provider = PROVIDER;
+  let model = MODEL;
+  attempts.push({ provider, outcome: outcome.kind, status: outcome.status ?? null });
 
-  if (outcome.kind === 'ok' || outcome.kind === 'too_short') {
+  if (!isResult(outcome) && env.GROQ_API_KEY) {
+    const first = outcome;
+    outcome = await callGroq(audio, options, env, fetchFn, timeoutMs);
+    provider = BACKUP_PROVIDER;
+    model = BACKUP_MODEL;
+    attempts.push({ provider, outcome: outcome.kind, status: outcome.status ?? null });
+    if (!isResult(outcome)) {
+      outcome = { ...outcome, message: `${PROVIDER}: ${String(first.message).slice(0, 80)}; ${outcome.message}` };
+    }
+  }
+
+  if (isResult(outcome)) {
     const text = outcome.kind === 'ok' ? finishText(outcome, options) : '';
     const silent = outcome.kind === 'too_short' || outcome.allSilent || isSilenceText(text);
     return {
       result: silent ? 'no_speech' : 'transcript',
       text: silent ? '' : text,
-      provider: PROVIDER,
-      model: MODEL,
+      provider,
+      model,
       durationSeconds: outcome.seconds ?? null,
       attempts,
     };
@@ -107,11 +130,85 @@ export async function transcribeNote(audio, opts = {}, env = {}, deps = {}) {
   // waits and is retried.
   const err = new TranscribeError(outcome.message, {
     retryable: outcome.kind !== 'audio_rejected',
-    provider: PROVIDER,
+    provider,
     status: outcome.status ?? null,
   });
   err.attempts = attempts;
   throw err;
+}
+
+const isResult = (outcome) => outcome.kind === 'ok' || outcome.kind === 'too_short';
+
+// --- The Workers AI call ---
+
+// Workers AI error codes (developers.cloudflare.com/workers-ai/platform/errors/)
+// that mean Ramble's Cloudflare account can't run the model: the operator is
+// alerted. 3036: daily free allocation used up; 5035: needs Workers Paid;
+// 3023: account blocked; 5007, 3042: no such model; 5028: model deprecated.
+const WORKERS_AI_ACCOUNT_CODES = new Set([3036, 5035, 3023, 5007, 3042, 5028]);
+
+// Same return shapes as callGroq. Nothing from Workers AI fails a note for
+// good: its errors don't tell a bad file apart from a bad request of ours.
+async function callWorkersAI(audio, options, env, timeoutMs) {
+  if (!env.AI) {
+    console.error('[transcribe] workers-ai binding missing');
+    return { kind: 'key_missing', status: null, message: 'AI binding not configured' };
+  }
+  const input = { audio: toBase64(audio), task: 'transcribe' };
+  if (options.language) input.language = options.language;
+  const terms = whisperPromptTerms(options.keywords);
+  if (terms) input.initial_prompt = buildWhisperPrompt(terms);
+
+  let data;
+  let timer;
+  try {
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), timeoutMs);
+    });
+    data = await Promise.race([env.AI.run(MODEL, input), timeout]);
+  } catch (err) {
+    const message = String(err?.message ?? err).replace(/\s+/g, ' ').slice(0, MAX_ERROR_BODY);
+    const kind = classifyWorkersAIError(err);
+    console.error(`[transcribe] workers-ai error (${kind}): ${message}`);
+    return { kind, status: workersAICode(message), message };
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const parsed = data ? parseWhisper(data, data.transcription_info?.duration) : null;
+  if (!parsed) {
+    console.error('[transcribe] workers-ai returned an unreadable response');
+    return { kind: 'bad_response', status: null, message: 'workers-ai returned no transcript' };
+  }
+  return { kind: 'ok', ...parsed };
+}
+
+function workersAICode(message) {
+  const m = /\b([235]\d{3})\b/.exec(message ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+/** What a Workers AI failure means. Every kind is retryable. */
+export function classifyWorkersAIError(err) {
+  if (err?.name === 'TimeoutError') return 'timeout';
+  const message = String(err?.message ?? err ?? '');
+  const code = workersAICode(message);
+  if (WORKERS_AI_ACCOUNT_CODES.has(code)) return 'account';
+  if (code === 3040 || RATE_PATTERN.test(message) || /capacity/i.test(message)) return 'rate_limited';
+  if (code === 3007 || code === 3008) return 'timeout';
+  if (code === 3006 || /too large/i.test(message)) return 'too_large';
+  return 'unavailable';
+}
+
+/** Base64 without building one huge binary string (notes run up to 20 MB). */
+export function toBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const CHUNK = 3 * 8192; // a multiple of 3, so chunks encode independently
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    parts.push(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK))));
+  }
+  return parts.join('');
 }
 
 // --- The Groq call ---
@@ -160,7 +257,7 @@ async function callGroq(audio, options, env, fetchFn, timeoutMs) {
   } catch {
     data = null;
   }
-  const parsed = data ? parseGroq(data) : null;
+  const parsed = data ? parseWhisper(data) : null;
   if (!parsed) {
     console.error('[transcribe] groq returned an unreadable response');
     return { kind: 'bad_response', status: res.status, message: 'groq returned no transcript' };
@@ -172,7 +269,7 @@ async function callGroq(audio, options, env, fetchFn, timeoutMs) {
 export function buildGroqForm(file, fileName, options) {
   const form = new FormData();
   form.append('file', file, fileName);
-  form.append('model', MODEL);
+  form.append('model', BACKUP_MODEL);
   form.append('response_format', 'verbose_json');
   form.append('temperature', '0');
   if (options.language) form.append('language', options.language);
@@ -183,13 +280,16 @@ export function buildGroqForm(file, fileName, options) {
 
 // --- Response parsing ---
 
-function parseGroq(data) {
+// Both providers answer in Whisper's shape: text, segments with timings and
+// no-speech scores, and the length (Groq: duration; Workers AI:
+// transcription_info.duration, passed in).
+function parseWhisper(data, duration = data.duration) {
   if (typeof data.text !== 'string') return null;
   const segments = Array.isArray(data.segments) ? data.segments : [];
   return {
     text: segments.length > 0 ? formatSegmentsIntoParagraphs(segments) : data.text,
     timed: segments.length > 0,
-    seconds: finiteOrNull(data.duration),
+    seconds: finiteOrNull(duration),
     allSilent: segments.length > 0 && segments.every(isSilentSegment),
   };
 }

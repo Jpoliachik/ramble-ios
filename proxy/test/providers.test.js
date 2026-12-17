@@ -9,6 +9,8 @@ import {
   transcribeNote,
   classifyHttpFailure,
   groqErrorSummary,
+  classifyWorkersAIError,
+  toBase64,
   isSilenceText,
   parseKeywords,
   buildGroqForm,
@@ -19,7 +21,11 @@ import {
 } from '../src/transcribe.js';
 
 const AUDIO = new Uint8Array([0, 1, 2, 3]).buffer;
-const KEYS = { GROQ_API_KEY: 'g' };
+// Workers AI out of capacity, so these tests exercise the Groq backup.
+// Workers AI itself is tested further down.
+const AI_DOWN = { run: async () => { throw new Error('AiError: 3040: Out of capacity'); } };
+const KEYS = { GROQ_API_KEY: 'g', AI: AI_DOWN };
+const AI_FAILED = { provider: 'workers-ai', outcome: 'rate_limited', status: 3040 };
 
 // groq: (url, init) => Response | throw.
 function fakeFetch(groq) {
@@ -59,8 +65,8 @@ const opts = (extra = {}) => ({
   ...extra,
 });
 
-describe('transcribeNote: Groq', () => {
-  it('uses Groq Whisper v3 Turbo', async () => {
+describe('transcribeNote: Groq backup', () => {
+  it('uses Groq Whisper v3 Turbo when Workers AI fails', async () => {
     const { env, calls, deps } = setup(groqOK('Hello there.'));
     const out = await transcribeNote(AUDIO, opts(), env, deps);
     assert.equal(out.result, 'transcript');
@@ -68,7 +74,7 @@ describe('transcribeNote: Groq', () => {
     assert.equal(out.provider, 'groq');
     assert.equal(out.model, 'whisper-large-v3-turbo');
     assert.equal(out.durationSeconds, 30);
-    assert.deepEqual(out.attempts, [{ provider: 'groq', outcome: 'ok', status: null }]);
+    assert.deepEqual(out.attempts, [AI_FAILED, { provider: 'groq', outcome: 'ok', status: null }]);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, 'https://api.groq.com/openai/v1/audio/transcriptions');
     assert.equal(calls[0].init.headers.Authorization, 'Bearer g');
@@ -78,8 +84,8 @@ describe('transcribeNote: Groq', () => {
     assert.equal(form.get('temperature'), '0');
   });
 
-  it('gives the call 120 seconds by default, or the timeout it is given', async () => {
-    for (const [deps, expected] of [[{}, 120_000], [{ timeoutMs: 20_000 }, 20_000]]) {
+  it('gives the call 180 seconds by default, or the timeout it is given', async () => {
+    for (const [deps, expected] of [[{}, 180_000], [{ timeoutMs: 20_000 }, 20_000]]) {
       const s = setup(groqOK('Hi there.'));
       const timeouts = [];
       const original = AbortSignal.timeout;
@@ -105,22 +111,22 @@ describe('transcribeNote: failures', () => {
       assert.equal(err.retryable, true);
       assert.equal(err.provider, 'groq');
       assert.equal(err.status, 429);
-      assert.deepEqual(err.attempts, [{ provider: 'groq', outcome: 'rate_limited', status: 429 }]);
+      assert.deepEqual(err.attempts, [AI_FAILED, { provider: 'groq', outcome: 'rate_limited', status: 429 }]);
       return true;
     });
   });
 
-  it('a rejected or missing key is retryable and reported', async () => {
+  it('a rejected Groq key is retryable and reported; without a key Groq is skipped', async () => {
     let s = setup(fail(401));
     await assert.rejects(transcribeNote(AUDIO, opts(), s.env, s.deps), (err) => {
       assert.equal(err.retryable, true);
-      assert.equal(err.attempts[0].outcome, 'key_rejected');
+      assert.equal(err.attempts[1].outcome, 'key_rejected');
       return true;
     });
     s = setup(null, { GROQ_API_KEY: '' });
     await assert.rejects(transcribeNote(AUDIO, opts(), s.env, s.deps), (err) => {
       assert.equal(err.retryable, true);
-      assert.equal(err.attempts[0].outcome, 'key_missing');
+      assert.deepEqual(err.attempts, [AI_FAILED]);
       return true;
     });
     assert.equal(s.calls.length, 0);
@@ -346,5 +352,111 @@ describe('helpers', () => {
     const paragraphs = formatTextIntoParagraphs(long).split('\n\n');
     assert.ok(paragraphs.length >= 2);
     assert.ok(paragraphs.every((p) => p.length >= 80));
+  });
+});
+
+describe('transcribeNote: Workers AI', () => {
+  const aiOK = (text, extra = {}) => {
+    const calls = [];
+    const ai = {
+      calls,
+      run: async (model, input) => {
+        calls.push({ model, input });
+        return {
+          text,
+          transcription_info: { language: 'en', duration: 42.5 },
+          segments: [{ start: 0, end: 3, text, no_speech_prob: 0.01, avg_logprob: -0.2 }],
+          ...extra,
+        };
+      },
+    };
+    return ai;
+  };
+
+  it('uses Workers AI Whisper v3 Turbo first, and never calls Groq when it works', async () => {
+    const ai = aiOK('Hello there.');
+    const { env, calls, deps } = setup(groqOK('nope'), { AI: ai });
+    const audio = new Uint8Array([104, 105, 33, 0, 255]).buffer;
+    const out = await transcribeNote(audio, opts({ language: 'es', vocabulary: 'Goodloop, Ramble' }), env, deps);
+    assert.equal(out.result, 'transcript');
+    assert.equal(out.text, 'Hello there.');
+    assert.equal(out.provider, 'workers-ai');
+    assert.equal(out.model, '@cf/openai/whisper-large-v3-turbo');
+    assert.equal(out.durationSeconds, 42.5);
+    assert.deepEqual(out.attempts, [{ provider: 'workers-ai', outcome: 'ok', status: null }]);
+    assert.equal(calls.length, 0);
+    assert.equal(ai.calls[0].model, '@cf/openai/whisper-large-v3-turbo');
+    assert.equal(ai.calls[0].input.audio, Buffer.from(audio).toString('base64'));
+    assert.equal(ai.calls[0].input.language, 'es');
+    assert.equal(ai.calls[0].input.initial_prompt, 'Names and terms that may come up: Goodloop, Ramble.');
+  });
+
+  it('auto-detect sends no language and an empty vocabulary no prompt', async () => {
+    const ai = aiOK('Hi there.');
+    const { env, deps } = setup(null, { AI: ai });
+    await transcribeNote(AUDIO, opts(), env, deps);
+    assert.equal('language' in ai.calls[0].input, false);
+    assert.equal('initial_prompt' in ai.calls[0].input, false);
+  });
+
+  it('silence from Workers AI is no_speech', async () => {
+    const ai = aiOK('Thank you.');
+    const { env, deps } = setup(null, { AI: ai });
+    const out = await transcribeNote(AUDIO, opts(), env, deps);
+    assert.equal(out.result, 'no_speech');
+    assert.equal(out.text, '');
+  });
+
+  it('falls back to Groq; the audio fails for good only when Groq rejects it', async () => {
+    const { env, deps } = setup(fail(400, '{"error":{"message":"could not process file"}}'));
+    await assert.rejects(transcribeNote(AUDIO, opts(), env, deps), (err) => {
+      assert.equal(err.retryable, false);
+      assert.equal(err.provider, 'groq');
+      assert.ok(err.message.startsWith('workers-ai: AiError: 3040'));
+      return true;
+    });
+  });
+
+  it('a Workers AI failure with no Groq key is retryable', async () => {
+    for (const message of ['AiError: 3006: Request too large', 'AiError: 5004: Invalid data', 'boom']) {
+      const env = { AI: { run: async () => { throw new Error(message); } } };
+      await assert.rejects(transcribeNote(AUDIO, opts(), env, {}), (err) => {
+        assert.equal(err.retryable, true);
+        assert.equal(err.provider, 'workers-ai');
+        return true;
+      });
+    }
+  });
+
+  it('a missing binding is reported as key_missing', async () => {
+    await assert.rejects(transcribeNote(AUDIO, opts(), {}, {}), (err) => {
+      assert.deepEqual(err.attempts, [{ provider: 'workers-ai', outcome: 'key_missing', status: null }]);
+      return true;
+    });
+  });
+
+  it('gives up on a slow Workers AI call after the timeout', async () => {
+    const env = { AI: { run: () => new Promise(() => {}) } };
+    await assert.rejects(transcribeNote(AUDIO, opts(), env, { timeoutMs: 20 }), (err) => {
+      assert.equal(err.attempts[0].outcome, 'timeout');
+      return true;
+    });
+  });
+
+  it('classifyWorkersAIError', () => {
+    const e = (m) => new Error(m);
+    assert.equal(classifyWorkersAIError(e('AiError: 3036: Account limited')), 'account');
+    assert.equal(classifyWorkersAIError(e('5035: requires Workers Paid')), 'account');
+    assert.equal(classifyWorkersAIError(e('AiError: 3040: Out of capacity')), 'rate_limited');
+    assert.equal(classifyWorkersAIError(e('3007: Timeout')), 'timeout');
+    assert.equal(classifyWorkersAIError(e('3006: Request is too large')), 'too_large');
+    assert.equal(classifyWorkersAIError(e('InferenceUpstreamError: something')), 'unavailable');
+  });
+
+  it('toBase64 matches Node for every length around the chunk size', () => {
+    for (const n of [0, 1, 2, 3, 24575, 24576, 24577, 100_000]) {
+      const bytes = new Uint8Array(n).map((_, i) => (i * 31) & 255);
+      assert.equal(toBase64(bytes.buffer), Buffer.from(bytes).toString('base64'));
+    }
   });
 });

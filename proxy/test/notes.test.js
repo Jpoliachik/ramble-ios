@@ -475,6 +475,21 @@ describe('the pipeline', () => {
     assert.equal(h.transcribeCalls[1].opts.removeFillerWords, false);
   });
 
+  it('alerts when Workers AI refuses the account, even though Groq then transcribed the note', async () => {
+    const secret = await h.inbox();
+    h.transcribe = async () => ({
+      result: 'transcript', text: 'hi', provider: 'groq', model: 'whisper-large-v3-turbo', durationSeconds: 5,
+      attempts: [
+        { provider: 'workers-ai', outcome: 'account', status: 3036 },
+        { provider: 'groq', outcome: 'ok', status: null },
+      ],
+    });
+    await h.upload(secret, noteId(1));
+    await h.settle();
+    assert.equal(h.rows('SELECT status FROM notes')[0].status, 'done');
+    assert.equal(h.alerts.filter((a) => a.includes("workers-ai refused Ramble's Cloudflare account (error 3036)")).length, 1);
+  });
+
   it('alerts the operator once per note stuck for 30 minutes, with its last error', async () => {
     const secret = await h.inbox();
     h.transcribe = async () => {

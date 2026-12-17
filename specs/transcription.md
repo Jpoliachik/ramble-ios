@@ -29,7 +29,7 @@ When transcription finishes within the inline wait set in relay-api.md (8 second
 - THEN the upload response already carries the transcript
 
 ### Requirement: Stalled attempts are picked up within minutes
-A note SHALL never have two attempts running at once. The attempt started when an upload (or hand retry) is accepted SHALL give its Groq call at most 20 seconds, and SHALL be treated as lost if it has no result 1 minute after starting. Every later attempt SHALL give its Groq call 120 seconds and is lost after 8 minutes. The server SHALL start the next attempt within 1 minute of one being lost.
+A note SHALL never have two attempts running at once. The attempt started when an upload (or hand retry) is accepted SHALL give each provider call at most 20 seconds, and SHALL be treated as lost if it has no result 1 minute after starting. Every later attempt SHALL give each provider call 180 seconds and is lost after 8 minutes. The server SHALL start the next attempt within 1 minute of one being lost.
 
 #### Scenario: Server work cut short
 - GIVEN a note's first attempt stopped before the provider answered
@@ -37,7 +37,7 @@ A note SHALL never have two attempts running at once. The attempt started when a
 - THEN a new attempt for that note starts within the next minute
 
 ### Requirement: Repeats never re-transcribe; a hand retry of a failed note does
-The server SHALL hold one current result per note. A repeated upload of the same note SHALL NOT start another transcription. Only the person's retry of a permanently failed note, sent from the iPhone ([relay-api.md](relay-api.md)), SHALL transcribe it again, once per note. A retry runs the normal Groq call and retry window, with the options in effect when the retry starts.
+The server SHALL hold one current result per note. A repeated upload of the same note SHALL NOT start another transcription. Only the person's retry of a permanently failed note, sent from the iPhone ([relay-api.md](relay-api.md)), SHALL transcribe it again, once per note. A retry runs the normal provider calls and retry window, with the options in effect when the retry starts.
 
 #### Scenario: Retried upload after success
 - GIVEN a note already has a transcript
@@ -48,40 +48,50 @@ The server SHALL hold one current result per note. A repeated upload of the same
 #### Scenario: Retry of a failed note
 - GIVEN a note failed with "retries_exhausted" and has not been retried
 - WHEN the person taps "Retry" on the iPhone
-- THEN the server transcribes the re-uploaded audio with Groq, with a fresh 20-hour window
+- THEN the server transcribes the re-uploaded audio again, with a fresh 20-hour window
 
 ## Provider
 
-### Requirement: One provider for everyone
-The server SHALL transcribe every note with Groq Whisper v3 Turbo, for free and unlocked inboxes alike, and SHALL send the audio to no other provider. There is no fallback provider: when Groq answers 5xx or 429, rejects or lacks Ramble's key (the operator is alerted), cannot be reached, or gives no answer within the attempt's call timeout (20 or 120 seconds, above), the attempt is a retryable failure (Failures, below). No note SHALL fail permanently or be marked silent because of Ramble's own configuration.
+### Requirement: One model, Workers AI first and Groq as backup
+The server SHALL transcribe every note with Whisper v3 Turbo, for free and unlocked inboxes alike, on Cloudflare Workers AI. When the Workers AI call fails for any reason (error, no answer within the call timeout above, or an unreadable answer), the same attempt SHALL send the audio to Groq Whisper v3 Turbo, when Ramble's Groq key is set. The audio SHALL go to no other provider. A Workers AI failure alone SHALL never fail a note permanently. When Groq also fails with 5xx, 429, 402 or 413, rejects or lacks Ramble's key, cannot be reached, or gives no answer within the call timeout, or when there is no Groq key, the attempt is a retryable failure (Failures, below). The operator SHALL be alerted when either provider fails because of Ramble's own setup: Groq rejects or lacks the key, the Workers AI binding is missing, or Cloudflare refuses the account (its daily free allocation used up, a plan the model needs, a model removed), even when Groq then transcribes the note. No note SHALL fail permanently or be marked silent because of Ramble's own configuration.
 
 #### Scenario: Normal day
-- GIVEN Groq is answering normally
+- GIVEN Workers AI is answering normally
 - WHEN any note is transcribed
-- THEN Groq Whisper v3 Turbo produces its transcript
+- THEN Workers AI Whisper v3 Turbo produces its transcript and Groq is not called
 
-#### Scenario: Groq rate-limits
-- GIVEN Groq answers a note with 429
-- WHEN the attempt ends
-- THEN no other provider is called and the note waits for its next attempt as "Transcribing…"
+#### Scenario: Long note
+- GIVEN a 60-minute note
+- WHEN it is transcribed
+- THEN Workers AI transcribes it whole, with no per-request limit from Groq's plan
 
-#### Scenario: Groq key rejected
-- GIVEN Groq answers 401 to Ramble's key
+#### Scenario: Workers AI down
+- GIVEN Workers AI fails a note
+- WHEN the attempt continues
+- THEN Groq transcribes it in the same attempt
+
+#### Scenario: Both fail
+- GIVEN Workers AI fails and Groq answers 429
 - WHEN the attempt ends
-- THEN the note is not failed, it waits for its next attempt, and the operator is alerted
+- THEN the note waits for its next attempt as "Transcribing…"
+
+#### Scenario: Cloudflare refuses the account
+- GIVEN Workers AI answers that the account's daily free allocation is used up
+- WHEN Groq then transcribes the note
+- THEN the note is done and the operator is alerted
 
 #### Scenario: Audio rejected
-- GIVEN Groq answers 400 because it cannot decode the audio
+- GIVEN Workers AI fails a note and Groq answers 400 because it cannot decode the audio
 - WHEN the attempt ends
 - THEN the note fails permanently
 
-### Requirement: Only a provider that doesn't train on the audio
-The server SHALL send audio only to a provider whose API terms exclude training on it, and the privacy policy SHALL name Groq as that provider.
+### Requirement: Only providers that don't train on the audio
+The server SHALL send audio only to providers whose terms exclude training on it, and the privacy policy SHALL name Cloudflare Workers AI as the provider and Groq as the backup.
 
 #### Scenario: Reading the privacy policy
 - GIVEN a person opens the privacy policy
 - WHEN they read who transcribes their audio
-- THEN it names Groq as the one transcription provider
+- THEN it names Cloudflare Workers AI, and Groq as the backup
 
 ## Options
 
@@ -99,17 +109,17 @@ The person SHALL be able to set three options in the iPhone app (phone.md): Lang
 - THEN the retried note keeps its filler words, and notes whose first attempt starts afterwards lose them
 
 ### Requirement: Language hint
-The server SHALL pass the chosen language to Groq, and SHALL pass no language hint, letting Groq detect the language, when the setting is "Auto-detect".
+The server SHALL pass the chosen language to the provider, and SHALL pass no language hint, letting the model detect the language, when the setting is "Auto-detect".
 
 #### Scenario: Language set
 - GIVEN Language is Spanish
 - WHEN a note is transcribed
-- THEN Groq is given Spanish as the language
+- THEN the provider is given Spanish as the language
 
 #### Scenario: Auto-detect
 - GIVEN Language is "Auto-detect"
 - WHEN a note is transcribed
-- THEN Groq is given no language hint and detects the language itself
+- THEN the provider is given no language hint and the model detects the language itself
 
 ### Requirement: Vocabulary hints
 The server SHALL use the vocabulary as a list of terms separated by commas or line breaks, ignoring case-only duplicates and dropping "<", ">" and line breaks inside a term, up to 100 terms of up to 100 characters each. The hint SHALL never appear in the transcript unless it was spoken.
@@ -120,7 +130,7 @@ The server SHALL use the vocabulary as a list of terms separated by commas or li
 - THEN neither the terms nor a sentence listing them appear in the transcript
 
 ### Requirement: Filler-word removal
-When "Remove filler words" is on, the transcript SHALL leave out "um", "uh", "er", "ah", "hmm", "mhm", "uhm" and "erm", including drawn-out forms like "ummm", and keep words such as "like" and "you know" and keep paragraph breaks. When it is off, filler words SHALL be kept as Groq returned them.
+When "Remove filler words" is on, the transcript SHALL leave out "um", "uh", "er", "ah", "hmm", "mhm", "uhm" and "erm", including drawn-out forms like "ummm", and keep words such as "like" and "you know" and keep paragraph breaks. When it is off, filler words SHALL be kept as the provider returned them.
 
 #### Scenario: On
 - GIVEN "Remove filler words" is on
@@ -129,11 +139,11 @@ When "Remove filler words" is on, the transcript SHALL leave out "um", "uh", "er
 
 #### Scenario: Off
 - GIVEN "Remove filler words" is off
-- WHEN Groq returns "Um, so I think, uh, we should ship it"
+- WHEN the provider returns "Um, so I think, uh, we should ship it"
 - THEN the transcript is exactly that, "Um" and "uh" included
 
 ### Requirement: Paragraphs
-Every transcript SHALL be broken into paragraphs, with no setting: a new paragraph starts after a pause of 2 seconds or more. When Groq gives no timing, a transcript of 500 characters or more breaks at the first sentence end once a paragraph reaches 350 characters, and a last piece under 80 characters joins the paragraph before it. A transcript under 500 characters with no 2-second pause is one paragraph.
+Every transcript SHALL be broken into paragraphs, with no setting: a new paragraph starts after a pause of 2 seconds or more. When the provider gives no timing, a transcript of 500 characters or more breaks at the first sentence end once a paragraph reaches 350 characters, and a last piece under 80 characters joins the paragraph before it. A transcript under 500 characters with no 2-second pause is one paragraph.
 
 #### Scenario: Pause in speech
 - GIVEN the person pauses for 3 seconds mid-note
@@ -147,7 +157,7 @@ The server SHALL finish a note as "No speech detected", with an empty transcript
 
 #### Scenario: Pocket recording
 - GIVEN a 20-second note of fabric noise
-- WHEN Groq returns "Thank you."
+- WHEN the provider returns "Thank you."
 - THEN the note shows "No speech detected" with an empty transcript
 
 #### Scenario: Real thanks inside a longer note
@@ -183,18 +193,18 @@ The server SHALL take each note's length from the provider's response, or from t
 
 #### Scenario: Device claims a short note
 - GIVEN a device reports a note as 10 seconds long
-- WHEN Groq reports 42 minutes of audio
+- WHEN the provider reports 42 minutes of audio
 - THEN 42 minutes count toward the month's usage
 
 #### Scenario: Header understates the length
 - GIVEN an accepted upload whose header claims 59 minutes
-- WHEN Groq reports 5 hours of audio
+- WHEN the provider reports 5 hours of audio
 - THEN 5 hours count toward the month's usage
 
 ## Failures
 
 ### Requirement: Retryable failures keep retrying for 20 hours
-When Groq is overloaded, down, slow, or unavailable to Ramble (including Groq answering with a billing, quota or spend-limit error, or 402 or 413, which SHALL never fail the note as "audio_rejected"), the server SHALL wait 1, 2, 5, 10, then 15 minutes between attempts, then 30 minutes between each later attempt, until 20 hours after the upload (or hand retry) was accepted. The note then fails permanently. While it waits, the person sees "Transcribing…".
+When an attempt ends with no transcript and no audio rejection (Workers AI failed, and Groq is overloaded, down, slow, unset or unavailable to Ramble, including Groq answering with a billing, quota or spend-limit error, or 402 or 413, which SHALL never fail the note as "audio_rejected"), the server SHALL wait 1, 2, 5, 10, then 15 minutes between attempts, then 30 minutes between each later attempt, until 20 hours after the upload (or hand retry) was accepted. The note then fails permanently. While it waits, the person sees "Transcribing…".
 
 #### Scenario: Window ends
 - GIVEN a note has failed every attempt for 20 hours
@@ -202,16 +212,16 @@ When Groq is overloaded, down, slow, or unavailable to Ramble (including Groq an
 - THEN the note fails permanently, with result "retries_exhausted" (relay-api.md)
 
 #### Scenario: Groq spend limit reached
-- GIVEN Groq answers every request with a billing or spend-limit error
+- GIVEN Workers AI is failing and Groq answers every request with a billing or spend-limit error
 - WHEN a note is attempted
 - THEN it keeps retrying as "Transcribing…" and is never marked "audio_rejected"
 
 ### Requirement: Permanent failures
-A note SHALL fail permanently, with result "audio_rejected", when Groq rejects the audio itself (any 4xx other than 401, 402, 403, 413 and 429, and other than an error Groq marks as billing, quota or rate related), or with result "retries_exhausted" when the retry window ends. The person's devices show "Couldn't transcribe", with "Retry" on the iPhone while hand retries remain (phone.md), and the reason "Ramble couldn't turn this audio into text." or "Ramble couldn't reach a transcription service in time." respectively. The free note it used is given back (purchase.md). The audio stays wherever each device keeps it (watch.md, phone.md).
+A note SHALL fail permanently, with result "audio_rejected", when Groq, called as the backup after Workers AI failed, rejects the audio itself (any 4xx other than 401, 402, 403, 413 and 429, and other than an error Groq marks as billing, quota or rate related), or with result "retries_exhausted" when the retry window ends. The person's devices show "Couldn't transcribe", with "Retry" on the iPhone while hand retries remain (phone.md), and the reason "Ramble couldn't turn this audio into text." or "Ramble couldn't reach a transcription service in time." respectively. The free note it used is given back (purchase.md). The audio stays wherever each device keeps it (watch.md, phone.md).
 
 #### Scenario: Corrupt audio
-- GIVEN a free note whose audio Groq can't decode
-- WHEN Groq answers 400
+- GIVEN a free note whose audio neither provider can decode
+- WHEN Workers AI fails and Groq answers 400
 - THEN the note shows "Couldn't transcribe" and "Ramble couldn't turn this audio into text.", with "Retry" on the iPhone
 - AND the person's free-note count goes back up by one
 
@@ -244,13 +254,13 @@ The server SHALL add the measured length of each note that finishes (with a tran
 
 ### Requirement: Operator alerts
 The server SHALL alert the operator when:
-- an attempt finds Groq rejected Ramble's key, or the key is missing
+- a provider call fails because of Ramble's own setup (Provider, above)
 - an accepted note is still transcribing more than 30 minutes after it was accepted (checked every minute), once per note, naming the note's first 8 ID characters, its attempt count and its last error
 - a note fails permanently, naming its result
 - a user passes the heavy-use threshold in a month (Cost limits, above)
 - 20 or more requests failed with a server error (the relay could not handle them and answered 503) within the last 10 minutes (checked every minute). The server keeps only a count per minute, for an hour.
 
-Besides these, the server SHALL send no alert and no usage summary; the operator reads anything else from Cloudflare's logs and the database. A Groq 429 alone alerts nothing.
+Besides these, the server SHALL send no alert and no usage summary; the operator reads anything else from Cloudflare's logs and the database. A provider's 429 or capacity error alone alerts nothing.
 
 #### Scenario: Stuck note
 - GIVEN an accepted note has been transcribing for 31 minutes
@@ -269,7 +279,7 @@ Besides these, the server SHALL send no alert and no usage summary; the operator
 - THEN the operator is alerted once with the count, and again at most every 6 hours while it holds
 
 #### Scenario: Permanent failure
-- GIVEN Groq can't decode a note's audio
+- GIVEN neither provider can decode a note's audio
 - WHEN the note fails with "audio_rejected"
 - THEN the operator is alerted with that result and no transcript text
 

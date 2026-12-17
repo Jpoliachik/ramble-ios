@@ -26,7 +26,7 @@ export default function TermsOfUse() {
           Terms of Use
         </h1>
         <p className="mt-2 text-sm text-stone-500">
-          Last updated: November 6, 2026
+          Last updated: December 17, 2026
         </p>
 
         <div className="mt-10 space-y-8 text-sm leading-relaxed text-stone-600">
@@ -49,7 +49,7 @@ export default function TermsOfUse() {
             <ul className="mt-2 list-disc pl-5 space-y-1">
               <li>Audio recording, kept on your devices</li>
               <li>
-                Cloud transcription by a third-party provider ({PROVIDERS.map((p) => p.name).join(", ")})
+                Cloud transcription by third-party providers ({PROVIDERS.map((p) => p.name).join(", ")})
               </li>
               <li>
                 Ramble&apos;s relay, which holds transcripts until an agent you
@@ -160,7 +160,7 @@ export default function TermsOfUse() {
               agent is subject to its provider&apos;s terms.
             </p>
             <p className="mt-2">
-              Transcription is provided by a third-party service (
+              Transcription is provided by third-party services (
               {PROVIDERS.map((p) => p.name).join(", ")}).
             </p>
           </section>

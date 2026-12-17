@@ -204,7 +204,7 @@ export async function uploadNote(request, rawId, ctx) {
   }
 
   // Transcription continues if the client goes away, within the Worker's
-  // waitUntil budget: a short Groq timeout, and a short lease (attempt 1).
+  // waitUntil budget: a short provider timeout, and a short lease (attempt 1).
   const inline = {
     ...ctx,
     transcribeDeps: { ...ctx.transcribeDeps, timeoutMs: INLINE_PROVIDER_TIMEOUT_MS },
@@ -396,7 +396,10 @@ async function attempt(ctx, note) {
     }
     return scheduleRetry(actx, note, message);
   }
-  return finishDone({ ...ctx, now: ctx.clock() }, note, out);
+  const dctx = { ...ctx, now: ctx.clock() };
+  // Workers AI may have failed on our setup before Groq stepped in.
+  await alertKeyProblem(dctx, out?.attempts);
+  return finishDone(dctx, note, out);
 }
 
 async function finishDone(ctx, note, out) {
