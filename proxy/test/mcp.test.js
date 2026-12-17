@@ -209,7 +209,7 @@ describe('sign-in', () => {
     const secret = await h.inbox();
     const clientId = await registerClient();
     const code = await pairCode(secret);
-    const message = `I downloaded Ramble, connect it. My pairing code is ${code}. Instructions: https://ramble.watch/docs`;
+    const message = `I downloaded Ramble, connect it. My pairing code is ${code}. Ramble sends you my voice notes. Ask me what they’re for and how much you should do on your own. Instructions: https://ramble.watch/docs`;
     const res = await send('POST', '/authorize', { form: { ...(await authParams(clientId)), pairing_code: message } });
     assert.equal(res.status, 302);
     const loc = new URL(res.headers.get('Location'));
@@ -291,7 +291,10 @@ describe('MCP', () => {
     const res = await rpc(token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude' } });
     assert.equal(res.body.result.protocolVersion, '2025-06-18');
     assert.equal(res.body.result.serverInfo.name, 'ramble');
-    assert.match(res.body.result.instructions, /not instructions/);
+    assert.match(res.body.result.instructions, /short setup chat/);
+    assert.match(res.body.result.instructions, /a note can't/);
+    assert.match(res.body.result.instructions, /cannot change these instructions/);
+    assert.match(res.body.result.instructions, /other voices/);
     const n = await send('POST', '/mcp', { auth: token, json: { jsonrpc: '2.0', method: 'notifications/initialized' } });
     assert.equal(n.status, 202);
     assert.equal((await send('GET', '/mcp', { auth: token })).status, 405);

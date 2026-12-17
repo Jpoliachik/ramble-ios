@@ -163,6 +163,7 @@ When copy explains the difference, say "your agent's app" and "a voice memo" in 
 4. **Hold as little as possible.** No accounts, audio deleted as soon as it's transcribed, transcripts kept only until delivery, with a stated maximum.
 5. **Pluggable.** People choose their agent and their webhook. Ramble picks the transcription model, so there's nothing to tune.
 6. **Ship and iterate.** Use it, notice what's missing, add that.
+7. **Your agent does the work. Ramble relays the note.** What a note means and what to do about it is between the person and their agent, so the app and relay hold no rules, levels or routing for it. Ramble's part is a light hand at setup: the text it hands the agent asks for a short chat about what the notes are for and how much to do on its own, suggests acting over filing (a journal is fine too), and says it can change anytime. Guide, don't prescribe: a question or two, never a form.
 
 ## Visual identity
 
