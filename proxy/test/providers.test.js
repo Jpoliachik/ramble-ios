@@ -8,6 +8,7 @@ import {
   TranscribeError,
   transcribeNote,
   classifyHttpFailure,
+  groqErrorSummary,
   isSilenceText,
   parseKeywords,
   buildGroqForm,
@@ -292,6 +293,23 @@ describe('options', () => {
 });
 
 describe('helpers', () => {
+  it('groqErrorSummary keeps the limit and drops the JSON and organization', () => {
+    const body = JSON.stringify({
+      error: {
+        message:
+          'Request too large for model `whisper-large-v3-turbo` in organization `org_01abcdefghijklmnopqrstuvwx` service tier `on_demand` on audio seconds per hour (ASH): Limit 7200, Requested 7392, please reduce your message size and try again.',
+        type: 'audio_seconds',
+        code: 'rate_limit_exceeded',
+      },
+    });
+    const summary = groqErrorSummary(body);
+    assert.ok(summary.startsWith('Request too large for model `whisper-large-v3-turbo` service tier'));
+    assert.ok(summary.includes('Limit 7200, Requested 7392'));
+    assert.ok(!summary.includes('org_'));
+    assert.equal(groqErrorSummary('upstream down'), 'upstream down');
+    assert.ok(groqErrorSummary('x'.repeat(500)).length <= 200);
+  });
+
   it('classifyHttpFailure', () => {
     assert.equal(classifyHttpFailure(429), 'rate_limited');
     assert.equal(classifyHttpFailure(503), 'unavailable');

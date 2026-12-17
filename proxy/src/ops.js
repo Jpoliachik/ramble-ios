@@ -124,7 +124,7 @@ async function checkStuckNotes(ctx) {
 export function stuckMessage(notes) {
   const describe = (n) => {
     const tries = n.attempts === 1 ? '1 attempt' : `${n.attempts} attempts`;
-    const error = n.last_error ? `last error: ${String(n.last_error).slice(0, 120)}` : 'no error recorded';
+    const error = n.last_error ? `last error: ${String(n.last_error).slice(0, 200)}` : 'no error recorded';
     return `note ${String(n.id).slice(0, 8)} (${tries}, ${error})`;
   };
   if (notes.length === 1) {

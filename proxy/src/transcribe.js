@@ -147,10 +147,11 @@ async function callGroq(audio, options, env, fetchFn, timeoutMs) {
   }
 
   if (!res.ok) {
-    const body = truncateBody(await safeText(res));
+    const raw = await safeText(res);
+    const body = truncateBody(raw);
     const kind = classifyHttpFailure(res.status, body);
     console.error(`[transcribe] groq error ${res.status} (${kind}): ${body}`);
-    return { kind, status: res.status, message: `groq answered ${res.status}: ${body}` };
+    return { kind, status: res.status, message: `groq answered ${res.status}: ${groqErrorSummary(raw)}` };
   }
 
   let data;
@@ -229,6 +230,22 @@ export function classifyHttpFailure(status, body = '') {
 
 function truncateBody(body) {
   return (body ?? '').slice(0, MAX_ERROR_BODY);
+}
+
+/**
+ * Groq's error message without the JSON wrapping or the organization ID, so
+ * the part that matters (which limit, how much was asked) fits in last_error
+ * and the operator's alert. Falls back to the raw body.
+ */
+export function groqErrorSummary(body) {
+  let text = body ?? '';
+  try {
+    const message = JSON.parse(text)?.error?.message;
+    if (typeof message === 'string' && message) text = message;
+  } catch {
+    // Not JSON: keep the raw body.
+  }
+  return truncateBody(text.replace(/\s*in organization `[^`]*`/g, '').replace(/\s+/g, ' ').trim());
 }
 
 async function safeText(res) {
