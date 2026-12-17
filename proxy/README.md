@@ -27,7 +27,7 @@ The behavior is specified in [`specs/`](../specs/): the HTTP contract is [`relay
 | `src/legacy.js` | Old builds' `POST /transcribe` for early subscribers, until the fixed retirement date `LEGACY_RETIRES_AT` (2027-01-07 00:00 UTC) |
 | `src/usage.js` | Usage stats: one content-free row per finished note, the app label each device last sent (`specs/usage.md`) |
 | `src/ops.js` | Operator alerts (Telegram): Workers AI failing on Ramble's setup (binding missing or account refused), a note stuck 30 minutes, permanent failures, 20+ server errors in 10 minutes |
-| `src/transcribe.js`, `src/audio.js` | The Workers AI call, error classification, formatting; audio length from the container |
+| `src/transcribe.js`, `src/audio.js` | The Workers AI call, error classification, formatting; audio length from the container, and long notes cut into 10-minute pieces |
 | `src/apple.js`, `src/attest.js`, `src/ratelimit.js`, `src/crypto.js` | Apple-signed records, App Attest, the D1 rate limiter |
 | `migrations/` | D1 schema |
 

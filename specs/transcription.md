@@ -63,7 +63,7 @@ The server SHALL transcribe every note with Whisper v3 Turbo on Cloudflare Worke
 #### Scenario: Long note
 - GIVEN a 60-minute note
 - WHEN it is transcribed
-- THEN Workers AI transcribes it whole, as one request
+- THEN Workers AI transcribes it as six 10-minute pieces at once, and the note gets one transcript
 
 #### Scenario: Workers AI out of capacity
 - GIVEN Workers AI answers a note with an out-of-capacity error
@@ -166,7 +166,20 @@ A silent note SHALL use a free note like any other (purchase.md) and SHALL get n
 ## Length
 
 ### Requirement: 60-minute cap
-A note SHALL be at most 60 minutes long. The watch and the iPhone stop recording at 60:00 (watch.md, phone.md) and record at no more than 32 kbps, so a 60-minute note fits the 20 MB upload limit. The server SHALL refuse an upload whose audio is longer than 61 minutes or larger than the size limit, without storing or counting it (relay-api.md), and SHALL transcribe any accepted note whole, in one piece.
+A note SHALL be at most 60 minutes long. The watch and the iPhone stop recording at 60:00 (watch.md, phone.md) and record at no more than 32 kbps, so a 60-minute note fits the 20 MB upload limit. The server SHALL refuse an upload whose audio is longer than 61 minutes or larger than the size limit, without storing or counting it (relay-api.md).
+
+### Requirement: Long notes go in pieces
+The server SHALL transcribe a note longer than 10.5 minutes as pieces of about 10 minutes, cut at audio frame boundaries, with a last piece under 2.5 minutes joined to the one before it. All pieces of an attempt SHALL be sent at once, each with the attempt's call timeout, and their transcripts SHALL be joined in order with a paragraph break between them into one transcript. A piece that is only silence adds no text. If any piece fails, the whole attempt is a retryable failure (Failures, below) and every piece is sent again on the next attempt. The note is "No speech detected" only when every piece is. A note of 10.5 minutes or less, or audio the server cannot cut, SHALL be sent whole.
+
+#### Scenario: 46-minute note
+- GIVEN an accepted 46-minute note
+- WHEN it is transcribed
+- THEN five pieces (four of 10 minutes and one of 6) go to Workers AI at once and the note gets one transcript in order
+
+#### Scenario: One piece fails
+- GIVEN a long note whose second piece times out
+- WHEN the attempt ends
+- THEN the note stays "Transcribing…", the last error names "piece 2 of N", and the next attempt sends every piece again
 
 #### Scenario: Full-length note
 - GIVEN a 60-minute note from the watch

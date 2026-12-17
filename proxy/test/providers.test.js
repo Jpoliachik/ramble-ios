@@ -2,6 +2,7 @@
 // src/transcribe.js. A fake AI binding only: no network, no credentials.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import {
@@ -267,5 +268,42 @@ describe('helpers', () => {
     const paragraphs = formatTextIntoParagraphs(long).split('\n\n');
     assert.ok(paragraphs.length >= 2);
     assert.ok(paragraphs.every((p) => p.length >= 80));
+  });
+});
+
+describe('long notes', () => {
+  const m4a = new Uint8Array(readFileSync(new URL('./fixtures/sine-25s.m4a', import.meta.url))).buffer;
+
+  it('sends a long note in pieces at once and joins the transcripts in order', async () => {
+    let n = 0;
+    const { env, calls } = setup(() => {
+      n += 1;
+      return whisper(`Part ${n}.`, { transcription_info: { duration: 5 } });
+    });
+    const out = await transcribeNote(m4a, opts(), env, { pieceSeconds: 5 });
+    assert.equal(calls.length, 5);
+    assert.ok(calls.every((c) => Buffer.from(c.input.audio, 'base64')[0] === 0xff)); // ADTS pieces
+    assert.equal(out.text, 'Part 1.\n\nPart 2.\n\nPart 3.\n\nPart 4.\n\nPart 5.');
+    assert.equal(out.durationSeconds, 25);
+  });
+
+  it('one failed piece fails the attempt, saying which', async () => {
+    let n = 0;
+    const { env } = setup(() => {
+      n += 1;
+      if (n === 2) throw new Error('AiError: 3040: Out of capacity');
+      return whisper('ok');
+    });
+    await assert.rejects(transcribeNote(m4a, opts(), env, { pieceSeconds: 5 }), (err) => {
+      assert.equal(err.retryable, true);
+      assert.ok(err.message.startsWith('piece 2 of 5: AiError: 3040'));
+      return true;
+    });
+  });
+
+  it('a note at most 5% over the piece length goes whole', async () => {
+    const { env, calls } = setup(ok('Whole.'));
+    await transcribeNote(m4a, opts(), env, { pieceSeconds: 24 });
+    assert.equal(calls.length, 1);
   });
 });
