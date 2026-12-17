@@ -2,6 +2,8 @@
 // specs/transcription.md; this file is the one place that talks to the
 // provider, Cloudflare Workers AI.
 
+import { measureDurationSeconds, splitAudio } from './audio.js';
+
 export class TranscribeError extends Error {
   // retryable: true = Workers AI overloaded/down/slow/misconfigured; try again later.
   // Every failure is retryable today: Workers AI's errors don't tell a bad
@@ -70,7 +72,7 @@ const MAX_ERROR_BODY = 200;
 // audio: ArrayBuffer of the stored note (AAC in MP4/M4A or raw ADTS AAC).
 // opts: { language, removeFillerWords, vocabulary } (others are ignored)
 // env: AI (the Workers AI binding).
-// deps: { timeoutMs }: for the call. The first attempt passes the inline value.
+// deps: { timeoutMs }: for each call. The first attempt passes the inline value.
 //
 // Resolves { result: 'transcript' | 'no_speech', text, provider, model,
 //            durationSeconds, attempts }.
@@ -85,7 +87,7 @@ export async function transcribeNote(audio, opts = {}, env = {}, deps = {}) {
     removeFillerWords: opts.removeFillerWords === true,
   };
 
-  const outcome = await callWorkersAI(audio, options, env, timeoutMs);
+  const outcome = await transcribeInPieces(audio, options, env, timeoutMs, deps.pieceSeconds ?? PIECE_SECONDS);
   const attempts = [{ provider: PROVIDER, outcome: outcome.kind, status: outcome.status ?? null }];
 
   if (outcome.kind === 'ok') {
@@ -104,6 +106,39 @@ export async function transcribeNote(audio, opts = {}, env = {}, deps = {}) {
   const err = new TranscribeError(outcome.message, { retryable: true, provider: PROVIDER, status: outcome.status ?? null });
   err.attempts = attempts;
   throw err;
+}
+
+// --- Long notes ---
+
+// A note longer than this goes to Workers AI in pieces of this length, all at
+// once, and the transcripts are joined. One Whisper run over a long note can
+// take longer than any call timeout we can give it; short pieces finish fast.
+export const PIECE_SECONDS = 600;
+
+// Same return shape as callWorkersAI. Any piece failing fails the attempt.
+// pieceSeconds is PIECE_SECONDS outside tests. A note up to 5% over it (30
+// seconds) still goes whole, so no piece is only a few seconds long.
+async function transcribeInPieces(audio, options, env, timeoutMs, pieceSeconds) {
+  const seconds = measureDurationSeconds(audio);
+  const pieces = seconds != null && seconds > pieceSeconds * 1.05 ? splitAudio(audio, pieceSeconds) : null;
+  if (!pieces || pieces.length < 2) return callWorkersAI(audio, options, env, timeoutMs);
+
+  const outcomes = await Promise.all(pieces.map((p) => callWorkersAI(p.bytes, options, env, timeoutMs)));
+  const failed = outcomes.find((o) => o.kind !== 'ok');
+  if (failed) {
+    const which = outcomes.indexOf(failed) + 1;
+    return { ...failed, message: `piece ${which} of ${pieces.length}: ${failed.message}`.slice(0, MAX_ERROR_BODY) };
+  }
+  // Timed pieces keep their pauses; the join between pieces is a paragraph break.
+  // A piece that is only Whisper's silence filler ("Thank you.") adds nothing.
+  const texts = outcomes.map((o) => (o.text ?? '').trim()).filter((t) => t && !isSilenceText(t));
+  return {
+    kind: 'ok',
+    text: texts.join('\n\n'),
+    timed: outcomes.every((o) => o.timed),
+    seconds: outcomes.every((o) => o.seconds != null) ? outcomes.reduce((sum, o) => sum + o.seconds, 0) : seconds,
+    allSilent: outcomes.every((o) => o.allSilent || isSilenceText(o.text)),
+  };
 }
 
 // --- The Workers AI call ---
@@ -171,7 +206,7 @@ export function classifyWorkersAIError(err) {
 
 /** Base64 without building one huge binary string (notes run up to 20 MB). */
 export function toBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const CHUNK = 3 * 8192; // a multiple of 3, so chunks encode independently
   const parts = [];
   for (let i = 0; i < bytes.length; i += CHUNK) {

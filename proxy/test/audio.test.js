@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { measureDurationSeconds } from '../src/audio.js';
+import { readFileSync } from 'node:fs';
+
+import { measureDurationSeconds, splitAudio } from '../src/audio.js';
 
 // --- Builders ---
 
@@ -159,5 +161,69 @@ describe('measureDurationSeconds: garbage', () => {
       const out = measureDurationSeconds(bytes);
       assert.ok(out === null || Number.isFinite(out));
     }
+  });
+});
+
+describe('splitAudio', () => {
+  // 25 s of 16 kHz mono AAC in M4A, made with ffmpeg (sine tone).
+  const m4a = new Uint8Array(readFileSync(new URL('./fixtures/sine-25s.m4a', import.meta.url)));
+
+  const isAdts = (b) => b[0] === 0xff && (b[1] & 0xf6) === 0xf0;
+
+  it('splits an M4A into standalone ADTS pieces at frame boundaries', () => {
+    const pieces = splitAudio(m4a, 10);
+    assert.equal(pieces.length, 3);
+    assert.deepEqual(pieces.map((p) => p.startSeconds), [0, 9.984, 19.968]);
+    for (const p of pieces) assert.ok(isAdts(p.bytes));
+    // Every piece reads as ADTS, and together they hold the whole note.
+    const total = pieces.reduce((sum, p) => sum + measureDurationSeconds(p.bytes), 0);
+    assert.ok(Math.abs(total - measureDurationSeconds(m4a)) < 0.2, `${total}`);
+    assert.ok(measureDurationSeconds(pieces[0].bytes) <= 10);
+    // 25.0 s in 9.984 s pieces: the 5 s left over is its own piece (over a quarter).
+  });
+
+  it('folds a short last piece into the one before', () => {
+    const pieces = splitAudio(m4a, 12); // 11.968 s pieces leave about 1 s over
+    assert.equal(pieces.length, 2);
+    assert.ok(measureDurationSeconds(pieces[1].bytes) > 12);
+  });
+
+  it('will not split a file whose frames add up to more than 61 minutes', () => {
+    // A crafted m4a: its header says 700 s, but its sample table lists two
+    // million 1-byte frames at 7350 Hz (about 77 hours).
+    const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    const box = (type, ...parts) => {
+      const body = parts.flat();
+      return [...u32(body.length + 8), ...[...type].map((c) => c.charCodeAt(0)), ...body];
+    };
+    const count = 2_000_000;
+    const esds = box('esds', u32(0), [0x05, 0x02, (2 << 3) | (12 >> 1), ((12 & 1) << 7) | (1 << 3)]);
+    const stbl = box(
+      'stbl',
+      box('stsd', u32(0), u32(1), box('mp4a', new Array(28).fill(0), esds)),
+      box('stsz', u32(0), u32(1), u32(count)),
+      box('stsc', u32(0), u32(1), u32(1), u32(count), u32(1)),
+      box('stco', u32(0), u32(1), u32(0)),
+    );
+    const mvhd = box('mvhd', u32(0), u32(0), u32(0), u32(1000), u32(700000), new Array(80).fill(0));
+    const moov = box('moov', mvhd, box('trak', box('mdia', box('minf', stbl))));
+    const file = new Uint8Array(moov.length + 8 + count);
+    file.set(moov);
+    file.set([...u32(8 + count), 109, 100, 97, 116], moov.length);
+    assert.equal(measureDurationSeconds(file), 700);
+    assert.equal(splitAudio(file, 600), null);
+  });
+
+  it('splits ADTS input the same way', () => {
+    const adts = concat(...splitAudio(m4a, 1000).map((p) => p.bytes));
+    const pieces = splitAudio(adts, 10);
+    assert.equal(pieces.length, 3);
+    assert.deepEqual(pieces.map((p) => p.bytes), splitAudio(m4a, 10).map((p) => p.bytes));
+  });
+
+  it('gives null for anything it cannot read', () => {
+    assert.equal(splitAudio(new Uint8Array(100), 10), null);
+    assert.equal(splitAudio(m4a.subarray(0, 2000), 10), null);
+    assert.equal(splitAudio('nope', 10), null);
   });
 });
