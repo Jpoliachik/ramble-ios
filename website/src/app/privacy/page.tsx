@@ -66,7 +66,7 @@ export default function PrivacyPolicy() {
           &larr; Back to Ramble
         </Link>
         <h1 className="mt-8 text-3xl font-semibold tracking-tight text-stone-900">Privacy Policy</h1>
-        <p className="mt-2 text-sm text-stone-500">Last updated: November 22, 2026</p>
+        <p className="mt-2 text-sm text-stone-500">Last updated: December 17, 2026</p>
 
         <div className="mt-10 space-y-8 text-sm leading-relaxed text-stone-600">
           <section>
@@ -94,12 +94,13 @@ export default function PrivacyPolicy() {
             <p className="mt-2">
               All transcription happens in the cloud. Nothing is uploaded until you tap Get started in the app. After
               that, your watch or iPhone uploads each recording to Ramble&apos;s server, which sends the audio to one
-              transcription provider, <span className={strong}>Groq</span> (Whisper v3 Turbo). No other provider
-              receives your audio.
+              transcription provider, <span className={strong}>Cloudflare Workers AI</span> (Whisper v3 Turbo). No
+              other provider receives your audio.
             </p>
             <p className="mt-2">
-              Groq&apos;s API terms exclude training on your audio. Groq also receives your language and vocabulary
-              settings, if you set them. Ramble deletes the audio as soon as the transcript is ready.
+              Cloudflare doesn&apos;t train on your audio and keeps none of it after the request. It also receives
+              your language and vocabulary settings, if you set them. Ramble deletes the audio as soon as
+              the transcript is ready.
             </p>
           </section>
 

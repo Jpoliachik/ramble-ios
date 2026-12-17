@@ -2,7 +2,7 @@
 // Works until LEGACY_RETIRES_AT, then 410 (see the router). Needs App Attest
 // and an unexpired, unrevoked subscription record, adds to the monthly usage
 // tally per original transaction (monitoring only), is refused when that
-// purchase is suspended, and always uses Groq whatever model the old app asks
+// purchase is suspended, and always transcribes like notes (Workers AI) whatever model the old app asks
 // for. See specs/relay-api.md "Old app versions".
 
 import { recordUsage, suspendedResponse } from './account.js';

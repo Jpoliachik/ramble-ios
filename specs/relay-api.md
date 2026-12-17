@@ -213,7 +213,7 @@ Note responses SHALL be `{"id", "source", "status", "result", "recorded_at", "re
 | Field | Values |
 |---|---|
 | `status` | `"transcribing"`, `"done"` or `"failed"` |
-| `result` | done: `"transcript"` or `"no_speech"`; failed: `"audio_rejected"` (Groq rejected the audio itself) or `"retries_exhausted"` (it kept failing until the retry window ended); else `null` |
+| `result` | done: `"transcript"` or `"no_speech"`; failed: `"retries_exhausted"` (it kept failing until the retry window ended), or `"audio_rejected"` on notes from before the server stopped sending it (devices still show it); else `null` |
 | `recorded_at` | exactly as the device sent it, offset included |
 | `duration` | seconds measured by the relay; `null` until done |
 | `transcript` | the text for `"transcript"`, `""` for `"no_speech"`, else `null` |
@@ -367,7 +367,7 @@ Relay logs SHALL contain no request bodies, transcript text, audio, credentials 
 Old builds' paths retire at a fixed date, 2027-01-07 00:00 UTC, fixed in the relay's code. Until then, `POST /transcribe` (cloud transcription for early subscribers) and text `POST /inbox` (old builds delivering transcripts to agents) SHALL keep working for old builds, under these checks:
 
 - Text `POST /inbox` needs only the old build's inbox secret, as today, and no purchase record, so $4.99 buyers' old builds keep delivering.
-- `POST /transcribe` needs the App Attest checks above and a subscription record that passes the same checks as `POST /entitlement` and has not expired. It SHALL apply the upload size limits above, add transcribed audio to the monthly usage tally of its original transaction (monitoring only, never a cap; [purchase.md](purchase.md)), refuse with `403` and `"reason": "suspended"` when the operator suspended that transaction, and always transcribe with Groq ([transcription.md](transcription.md)), ignoring any model the client asks for. `GET /analytics`, and from 2027-01-07 00:00 UTC on those two paths, SHALL answer `410` with `"error": "This version of Ramble is out of date. Update Ramble from the App Store."`, and SHALL transcribe, queue or reveal nothing.
+- `POST /transcribe` needs the App Attest checks above and a subscription record that passes the same checks as `POST /entitlement` and has not expired. It SHALL apply the upload size limits above, add transcribed audio to the monthly usage tally of its original transaction (monitoring only, never a cap; [purchase.md](purchase.md)), refuse with `403` and `"reason": "suspended"` when the operator suspended that transaction, and always transcribe the way notes are transcribed ([transcription.md](transcription.md)), ignoring any model the client asks for. `GET /analytics`, and from 2027-01-07 00:00 UTC on those two paths, SHALL answer `410` with `"error": "This version of Ramble is out of date. Update Ramble from the App Store."`, and SHALL transcribe, queue or reveal nothing.
 
 #### Scenario: Old subscriber before and after the date
 - GIVEN an old build with an active subscription and a valid App Attest assertion

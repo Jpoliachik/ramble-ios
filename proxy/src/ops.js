@@ -54,11 +54,19 @@ async function post(ctx, message) {
   }
 }
 
-/** A failed attempt whose Groq key was rejected or missing (attempts from transcribe.js). */
+/**
+ * A Workers AI call failed because of Ramble's own setup (attempts from
+ * transcribe.js): the AI binding missing, or Cloudflare refusing the account
+ * (free allocation used up, plan, model gone). Notes wait and retry meanwhile.
+ */
 export async function alertKeyProblem(ctx, attempts) {
-  const bad = (attempts ?? []).find((a) => a.outcome === 'key_rejected' || a.outcome === 'key_missing');
+  const bad = (attempts ?? []).find((a) => a.outcome === 'key_missing' || a.outcome === 'account');
   if (!bad) return;
-  await alert(ctx, `key:${bad.provider ?? 'groq'}`, `${bad.provider ?? 'groq'} rejected Ramble's API key, or the key is missing.`);
+  const message =
+    bad.outcome === 'account'
+      ? `Workers AI refused Ramble's Cloudflare account (error ${bad.status ?? 'unknown'}). Notes wait and retry until it is fixed.`
+      : `Workers AI isn't bound to the Worker (AI binding missing). Notes wait and retry until it is fixed.`;
+  await alert(ctx, 'key:workers-ai', message);
 }
 
 /** A note failed for good. */

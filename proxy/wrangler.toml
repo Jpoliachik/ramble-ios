@@ -30,6 +30,11 @@ OPENAI_APPS_CHALLENGE = "-AR1IUO3vqGnPwdH5M9H_1l5x1qP5k8vr3ry2Y7ZU6M"
 binding = "ATTEST_KV"
 id = "25ac690e38ad498f819f70192ce40a95"
 
+# Workers AI: transcription (Whisper v3 Turbo), the only provider.
+# `wrangler dev` calls the real Workers AI and bills the account.
+[ai]
+binding = "AI"
+
 # --- Relay (see RELAY.md) ---
 # Every minute: transcription retries and stalled attempts (picked up within
 # a minute of going stale), expiry, audio cleanup and the stuck-note alert.

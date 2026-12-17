@@ -88,7 +88,7 @@ export function createHarness() {
     pingStatus: 200,
     echoChallenge: true,
     // Transcriber behavior for the next attempts: a function of the call.
-    transcribe: async () => ({ result: 'transcript', text: 'hello world', provider: 'groq', model: 'whisper-large-v3-turbo', durationSeconds: 12 }),
+    transcribe: async () => ({ result: 'transcript', text: 'hello world', provider: 'workers-ai', model: '@cf/openai/whisper-large-v3-turbo', durationSeconds: 12 }),
     transcribeCalls: [],
     measured: 12,
     envExtra: {},
@@ -195,12 +195,12 @@ export function createHarness() {
 
   h.rejectAudio = () => {
     h.transcribe = async () => {
-      throw new TranscribeError('Groq 400: could not decode', { retryable: false, provider: 'groq', status: 400 });
+      throw new TranscribeError('could not decode the audio', { retryable: false, provider: 'workers-ai', status: 400 });
     };
   };
   h.providersDown = () => {
     h.transcribe = async () => {
-      throw new TranscribeError('groq down', { retryable: true, provider: 'groq', status: 503 });
+      throw new TranscribeError('workers-ai down', { retryable: true, provider: 'workers-ai', status: 503 });
     };
   };
 

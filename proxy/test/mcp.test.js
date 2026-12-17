@@ -80,7 +80,7 @@ async function tool(auth, name, args = {}) {
 }
 
 const say = (secret, n, text = `thought ${n}`) => {
-  h.transcribe = async () => ({ result: 'transcript', text, provider: 'groq', durationSeconds: 7 });
+  h.transcribe = async () => ({ result: 'transcript', text, provider: 'workers-ai', durationSeconds: 7 });
   return h.upload(secret, noteId(n), { recordedAt: '2026-11-01T06:59:00-05:00' });
 };
 

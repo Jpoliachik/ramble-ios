@@ -26,7 +26,7 @@ export default function TermsOfUse() {
           Terms of Use
         </h1>
         <p className="mt-2 text-sm text-stone-500">
-          Last updated: November 6, 2026
+          Last updated: December 17, 2026
         </p>
 
         <div className="mt-10 space-y-8 text-sm leading-relaxed text-stone-600">

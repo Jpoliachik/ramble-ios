@@ -51,7 +51,7 @@ describe('usage stats', () => {
     assert.equal(events()[0].result, 'audio_rejected');
     assert.equal(events()[0].free_note, 0);
 
-    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'groq', durationSeconds: 5 });
+    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'workers-ai', durationSeconds: 5 });
     await h.upload(secret, noteId(1), { headers: { 'X-Ramble-Retry': '1' } });
     await h.settle();
     assert.equal(events().length, 1);

@@ -40,7 +40,7 @@ describe('upload acceptance', () => {
   it('answers transcribing when the transcript takes longer, and finishes in the background', async () => {
     const secret = await h.inbox();
     let release;
-    h.transcribe = () => new Promise((resolve) => (release = () => resolve({ result: 'transcript', text: 'later', provider: 'groq' })));
+    h.transcribe = () => new Promise((resolve) => (release = () => resolve({ result: 'transcript', text: 'later', provider: 'workers-ai' })));
     const res = await h.upload(secret, noteId(1));
     assert.equal(res.status, 201);
     assert.equal(res.body.status, 'transcribing');
@@ -79,7 +79,7 @@ describe('upload acceptance', () => {
     const secret = await h.inbox();
     const agent = await h.connect(secret);
     h.now = T0 + MINUTE;
-    h.transcribe = async () => ({ result: 'no_speech', text: '', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'no_speech', text: '', provider: 'workers-ai' });
     const res = await h.upload(secret, noteId(1), { recordedAt: new Date(T0 + 30000).toISOString() });
     assert.equal(res.body.result, 'no_speech');
     assert.equal(res.body.transcript, '');
@@ -209,7 +209,7 @@ describe('held uploads', () => {
     const { inbox_secret: secret, account_token: token } = await h.newInbox();
     await h.call('POST', '/entitlement', { auth: secret, body: { signed_transaction: unlockTx(token) } });
     h.measured = 59 * 60;
-    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'groq', durationSeconds: 5 * 3600 });
+    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'workers-ai', durationSeconds: 5 * 3600 });
     assert.equal((await h.upload(secret, noteId(1))).status, 201);
     await h.settle();
     assert.deepEqual(h.rows('SELECT user_id, month, seconds FROM usage').map((r) => ({ ...r })), [
@@ -229,7 +229,7 @@ describe('heavy use is monitored, never refused', () => {
     await h.call('POST', '/entitlement', { auth: secret, body: { signed_transaction: unlockTx(token) } });
     h.db.sqlite.exec(`INSERT INTO usage (user_id, month, seconds) VALUES ('unlock:otx1', '2026-11', ${50 * 3600 - 600})`);
     h.measured = 59 * 60;
-    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'groq', durationSeconds: 59 * 60 });
+    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'workers-ai', durationSeconds: 59 * 60 });
     assert.equal((await h.upload(secret, noteId(1))).status, 201);
     await h.settle();
     assert.equal(heavyAlerts().length, 1);
@@ -251,7 +251,7 @@ describe('heavy use is monitored, never refused', () => {
     h.envExtra = { HEAVY_USE_HOURS: undefined };
     const secret = await h.inbox();
     h.measured = 59 * 60;
-    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'groq', durationSeconds: 59 * 60 });
+    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'workers-ai', durationSeconds: 59 * 60 });
     h.db.sqlite.exec(`INSERT INTO usage (user_id, month, seconds) SELECT id, '2026-11', ${50 * 3600 - 600} FROM inboxes`);
     assert.equal((await h.upload(secret, noteId(1))).status, 201);
     await h.settle();
@@ -261,7 +261,7 @@ describe('heavy use is monitored, never refused', () => {
   it('counts an inbox with no purchase by its inbox ID, and only transcribed audio', async () => {
     const secret = await h.inbox();
     h.measured = 30;
-    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'groq', durationSeconds: 30 });
+    h.transcribe = async () => ({ result: 'transcript', text: 'x', provider: 'workers-ai', durationSeconds: 30 });
     await h.upload(secret, noteId(1));
     h.transcribe = async () => {
       throw new TranscribeError('bad audio', { retryable: false });
@@ -341,7 +341,7 @@ describe('the pipeline', () => {
     assert.equal(row.next_attempt_at, T0 + MINUTE);
     assert.equal(row.attempt_started_at, null);
 
-    h.transcribe = async () => ({ result: 'transcript', text: 'finally', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'finally', provider: 'workers-ai' });
     h.now = T0 + MINUTE;
     await h.cron();
     const read = await h.call('GET', `/notes/${noteId(1)}`, { auth: secret });
@@ -378,12 +378,12 @@ describe('the pipeline', () => {
     assert.equal(h.bucket.objects.size, 0);
   });
 
-  it('gives the upload attempt a short Groq timeout, and the sweeper the long one', async () => {
+  it('gives the upload attempt a short provider timeout, and the sweeper the long one', async () => {
     const secret = await h.inbox();
     h.providersDown();
     await h.upload(secret, noteId(1));
     assert.deepEqual(h.transcribeCalls[0].deps, { timeoutMs: 20_000 });
-    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'workers-ai' });
     h.now = T0 + MINUTE;
     await h.cron();
     assert.equal(h.transcribeCalls.length, 2);
@@ -394,7 +394,7 @@ describe('the pipeline', () => {
     const secret = await h.inbox();
     h.transcribe = () => new Promise(() => {}); // the worker was cut off mid-attempt
     await h.upload(secret, noteId(1));
-    h.transcribe = async () => ({ result: 'transcript', text: 'recovered', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'recovered', provider: 'workers-ai' });
     h.now = T0 + 59 * 1000;
     await h.cron();
     assert.equal(h.transcribeCalls.length, 1);
@@ -410,7 +410,7 @@ describe('the pipeline', () => {
     await h.upload(secret, noteId(1));
     // As if that attempt had been a later one, started by the cron.
     h.db.sqlite.exec('UPDATE notes SET attempts = 2');
-    h.transcribe = async () => ({ result: 'transcript', text: 'recovered', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'recovered', provider: 'workers-ai' });
     h.now = T0 + 7 * MINUTE;
     await h.cron();
     assert.equal(h.transcribeCalls.length, 1);
@@ -478,7 +478,7 @@ describe('the pipeline', () => {
   it('alerts the operator once per note stuck for 30 minutes, with its last error', async () => {
     const secret = await h.inbox();
     h.transcribe = async () => {
-      throw new TranscribeError('groq answered 503: down', { retryable: true, provider: 'groq', status: 503 });
+      throw new TranscribeError('AiError: 3040: Out of capacity', { retryable: true, provider: 'workers-ai', status: 3040 });
     };
     await h.upload(secret, noteId(1));
     const stuck = () => h.alerts.filter((a) => a.includes('waited more than 30 minutes'));
@@ -491,7 +491,7 @@ describe('the pipeline', () => {
     await h.cron();
     assert.equal(stuck().length, 1);
     assert.match(stuck()[0], /^Ramble relay: A note has waited more than 30 minutes/);
-    assert.match(stuck()[0], /groq answered 503: down/);
+    assert.match(stuck()[0], /AiError: 3040: Out of capacity/);
     assert.ok(stuck()[0].includes(`note ${noteId(1).slice(0, 8)}`));
 
     // Still stuck 7 hours later: no repeat for the same note.
@@ -537,7 +537,7 @@ describe('hand retries', () => {
     assert.equal((await h.call('GET', '/notes', { auth: secret })).body.notes.length, 0);
 
     assert.equal((await retry(watch, noteId(1))).status, 200);
-    h.transcribe = async () => ({ result: 'transcript', text: 'second time', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'second time', provider: 'workers-ai' });
     const res = await retry(secret, noteId(1));
     assert.equal(res.status, 201);
     assert.equal(res.body.source, 'watch');
@@ -552,7 +552,7 @@ describe('hand retries', () => {
     await h.upload(secret, noteId(1));
     assert.equal(await freeUsed(secret), 25);
     h.db.sqlite.exec('UPDATE inboxes SET free_notes_used = 25');
-    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'workers-ai' });
     const res = await retry(secret, noteId(1));
     assert.equal(res.status, 201);
     assert.equal(res.body.transcript, 'ok');
@@ -568,7 +568,7 @@ describe('hand retries', () => {
     h.now += MINUTE;
     const late = await h.connect(secret);
     h.now += MINUTE;
-    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'ok', provider: 'workers-ai' });
     await retry(secret, noteId(1));
     await h.settle();
     assert.equal((await h.call('GET', '/inbox', { auth: early })).body.items.length, 1);
@@ -594,7 +594,7 @@ describe('reading notes', () => {
     const secret = await h.inbox();
     const watch = await h.watchToken(secret);
     let release;
-    h.transcribe = () => new Promise((r) => (release = () => r({ result: 'transcript', text: 'hi', provider: 'groq' })));
+    h.transcribe = () => new Promise((r) => (release = () => r({ result: 'transcript', text: 'hi', provider: 'workers-ai' })));
     assert.equal((await h.upload(watch, noteId(1))).body.status, 'transcribing');
     release();
     await h.settle();
