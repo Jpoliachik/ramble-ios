@@ -47,6 +47,8 @@ export const CLEARED_KEEP_MS = 30 * DAY;
 export const AUDIO_MAX_AGE_MS = DAY;
 export const NOTES_PAGE = 50;
 const SWEEP_BATCH = 20;
+// A sweep starts no new attempt after this long (cron invocations run up to 15 minutes).
+const SWEEP_TIME_MS = 5 * MINUTE;
 const RECORDED_AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
 
 // --- Views and visibility ---------------------------------------------------------
@@ -518,20 +520,28 @@ export async function sweep(ctx) {
     )
     .bind(ctx.now, ctx.now - ATTEMPT_LOST_MS, ctx.now - INLINE_ATTEMPT_LOST_MS, SWEEP_BATCH)
     .all();
-  const running = [];
+  // One attempt at a time: each holds its whole note (up to 20 MB, several
+  // copies while it is encoded and sent), and the isolate has 128 MB. Each
+  // note is claimed just before it runs; whatever is left when the time is up
+  // waits for the next minute's cron.
+  const started = ctx.clock();
+  let ran = 0;
   for (const n of results) {
+    if (ctx.clock() - started > SWEEP_TIME_MS) break;
+    const now = ctx.clock();
     const claimed = await ctx.db
       .prepare(
         `UPDATE notes SET attempt_started_at = ?, attempts = attempts + 1
           WHERE inbox_id = ? AND id = ? AND status = 'transcribing' AND attempt_started_at IS ?
           RETURNING *`,
       )
-      .bind(ctx.now, n.inbox_id, n.id, n.attempt_started_at)
+      .bind(now, n.inbox_id, n.id, n.attempt_started_at)
       .first();
-    if (claimed) running.push(runAttempt(ctx, claimed));
+    if (!claimed) continue;
+    await runAttempt({ ...ctx, now }, claimed);
+    ran += 1;
   }
-  await Promise.all(running);
-  return running.length;
+  return ran;
 }
 
 /**

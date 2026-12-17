@@ -460,3 +460,15 @@ describe('transcribeNote: Workers AI', () => {
     }
   });
 });
+
+describe('transcribeNote: first-attempt timeout', () => {
+  it('a Workers AI timeout on the short first attempt does not call Groq', async () => {
+    const { env, calls, deps } = setup(groqOK('nope'), { AI: { run: () => new Promise(() => {}) } });
+    await assert.rejects(transcribeNote(AUDIO, opts(), env, { ...deps, timeoutMs: 20 }), (err) => {
+      assert.equal(err.retryable, true);
+      assert.deepEqual(err.attempts.map((a) => a.outcome), ['timeout']);
+      return true;
+    });
+    assert.equal(calls.length, 0);
+  });
+});

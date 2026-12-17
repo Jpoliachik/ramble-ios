@@ -61,16 +61,20 @@ async function post(ctx, message) {
  * model gone). Alerted even when the backup then succeeded.
  */
 export async function alertKeyProblem(ctx, attempts) {
-  const bad = (attempts ?? []).find((a) => ['key_rejected', 'key_missing', 'account'].includes(a.outcome));
-  if (!bad) return;
-  const provider = bad.provider ?? 'groq';
-  const message =
-    bad.outcome === 'account'
-      ? `${provider} refused Ramble's Cloudflare account (error ${bad.status ?? 'unknown'}). Notes fall back to Groq meanwhile.`
-      : provider === 'workers-ai'
-        ? `workers-ai isn't bound to the Worker (AI binding missing). Notes fall back to Groq meanwhile.`
-        : `${provider} rejected Ramble's API key, or the key is missing.`;
-  await alert(ctx, `key:${provider}`, message);
+  const meanwhile = ctx.env?.GROQ_API_KEY
+    ? 'Notes fall back to Groq meanwhile.'
+    : 'No Groq key is set, so notes wait and retry.';
+  for (const bad of attempts ?? []) {
+    if (!['key_rejected', 'key_missing', 'account'].includes(bad.outcome)) continue;
+    const provider = bad.provider ?? 'groq';
+    const message =
+      bad.outcome === 'account'
+        ? `${provider} refused Ramble's Cloudflare account (error ${bad.status ?? 'unknown'}). ${meanwhile}`
+        : provider === 'workers-ai'
+          ? `workers-ai isn't bound to the Worker (AI binding missing). ${meanwhile}`
+          : `${provider} rejected Ramble's API key, or the key is missing.`;
+    await alert(ctx, `key:${provider}`, message);
+  }
 }
 
 /** A note failed for good. */

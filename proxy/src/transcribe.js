@@ -76,8 +76,9 @@ const MAX_ERROR_BODY = 200;
 // deps: { fetch, timeoutMs }: timeoutMs for each provider call. The first
 // attempt passes the inline value.
 //
-// Workers AI is tried first. If it fails for any reason, Groq is tried in the
-// same attempt when its key is set. The note fails for good only when the
+// Workers AI is tried first. If it fails, Groq is tried in the same attempt
+// when its key is set, except after a Workers AI timeout on the short first
+// attempt. The note fails for good only when the
 // last provider tried rejected the audio itself.
 //
 // Resolves { result: 'transcript' | 'no_speech', text, provider, model,
@@ -102,7 +103,11 @@ export async function transcribeNote(audio, opts = {}, env = {}, deps = {}) {
   let model = MODEL;
   attempts.push({ provider, outcome: outcome.kind, status: outcome.status ?? null });
 
-  if (!isResult(outcome) && env.GROQ_API_KEY) {
+  // A Workers AI timeout on the short first attempt only means the note is
+  // long or Workers AI is slow: the cron retries it with the long timeout
+  // instead of also sending the audio to Groq (the call can't be cancelled).
+  const inlineTimeout = outcome.kind === 'timeout' && timeoutMs < PROVIDER_TIMEOUT_MS;
+  if (!isResult(outcome) && env.GROQ_API_KEY && !inlineTimeout) {
     const first = outcome;
     outcome = await callGroq(audio, options, env, fetchFn, timeoutMs);
     provider = BACKUP_PROVIDER;
