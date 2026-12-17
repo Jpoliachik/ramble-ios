@@ -136,17 +136,24 @@ function adtsDuration(bytes) {
 
 // --- Splitting long recordings ---
 
+// No accepted note is longer than this (notes.js MAX_SECONDS). A file whose
+// frames add up to more is crafted or broken: it is not split, so one upload
+// can never fan out into many calls or fill the Worker's memory.
+const SPLIT_MAX_SECONDS = 61 * 60;
+
 /**
  * Splits a recording into pieces of about `maxSeconds` (the last up to 1.25x), at AAC frame
  * boundaries, each a standalone ADTS AAC stream that Whisper can decode on
  * its own. Returns [{ bytes: Uint8Array, startSeconds }] in order, or null if
- * the audio can't be read (the caller then sends it whole). Never throws.
+ * the audio can't be read or its frames add up to more than 61 minutes (the
+ * caller then sends it whole). Never throws.
  */
 export function splitAudio(bytes, maxSeconds) {
   try {
     if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
     if (!(bytes instanceof Uint8Array) || bytes.length < 8) return null;
-    const stream = isAdtsSync(bytes, 0) ? adtsFrames(bytes) : mp4AacFrames(bytes);
+    const maxFrames = (rate) => Math.ceil((SPLIT_MAX_SECONDS * rate) / 1024);
+    const stream = isAdtsSync(bytes, 0) ? adtsFrames(bytes, maxFrames) : mp4AacFrames(bytes, maxFrames);
     if (!stream || stream.frames.length === 0) return null;
     const perPiece = Math.max(1, Math.floor((maxSeconds * stream.sampleRate) / 1024));
     // Piece boundaries; a last piece under a quarter of the length joins the
@@ -165,12 +172,13 @@ export function splitAudio(bytes, maxSeconds) {
 
 // ADTS input: the frames as they are (one raw data block per frame assumed,
 // which is what iOS writes).
-function adtsFrames(bytes) {
+function adtsFrames(bytes, maxFrames) {
   const frames = [];
   let offset = 0;
   let sampleRate = null;
   while (offset + 7 <= bytes.length && isAdtsSync(bytes, offset)) {
     sampleRate ??= ADTS_SAMPLE_RATES[(bytes[offset + 2] >> 2) & 0x0f];
+    if (!sampleRate || frames.length >= maxFrames(sampleRate)) return null;
     const frameLength = ((bytes[offset + 3] & 0x03) << 11) | (bytes[offset + 4] << 3) | (bytes[offset + 5] >> 5);
     if (frameLength < 7 || offset + frameLength > bytes.length) break;
     frames.push([offset, frameLength]);
@@ -181,7 +189,7 @@ function adtsFrames(bytes) {
 }
 
 // MP4/M4A input: the audio track's AAC samples, from its sample tables.
-function mp4AacFrames(bytes) {
+function mp4AacFrames(bytes, maxFrames) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const moov = findBox(bytes, view, 0, bytes.length, 'moov');
   if (!moov) return null;
@@ -192,7 +200,7 @@ function mp4AacFrames(bytes) {
     if (!stbl) continue;
     const config = aacConfig(bytes, view, stbl);
     if (!config) continue;
-    const offsets = sampleRanges(bytes, view, stbl);
+    const offsets = sampleRanges(bytes, view, stbl, maxFrames(ADTS_SAMPLE_RATES[config.rateIndex]));
     if (!offsets) continue;
     return {
       frames: offsets,
@@ -235,7 +243,7 @@ function aacConfig(bytes, view, stbl) {
 }
 
 // [offset, size] of every sample, from stsz, stsc and stco/co64.
-function sampleRanges(bytes, view, stbl) {
+function sampleRanges(bytes, view, stbl, maxFrames) {
   const stsz = findBox(bytes, view, stbl.start, stbl.end, 'stsz');
   const stsc = findBox(bytes, view, stbl.start, stbl.end, 'stsc');
   const stco = findBox(bytes, view, stbl.start, stbl.end, 'stco');
@@ -244,6 +252,7 @@ function sampleRanges(bytes, view, stbl) {
 
   const fixedSize = view.getUint32(stsz.start + 4);
   const count = view.getUint32(stsz.start + 8);
+  if (count > maxFrames) return null;
   const sizeOf = (i) => (fixedSize || view.getUint32(stsz.start + 12 + 4 * i));
   if (!fixedSize && stsz.start + 12 + 4 * count > stsz.end) return null;
 

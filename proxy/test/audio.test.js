@@ -188,6 +188,32 @@ describe('splitAudio', () => {
     assert.ok(measureDurationSeconds(pieces[1].bytes) > 12);
   });
 
+  it('will not split a file whose frames add up to more than 61 minutes', () => {
+    // A crafted m4a: its header says 700 s, but its sample table lists two
+    // million 1-byte frames at 7350 Hz (about 77 hours).
+    const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    const box = (type, ...parts) => {
+      const body = parts.flat();
+      return [...u32(body.length + 8), ...[...type].map((c) => c.charCodeAt(0)), ...body];
+    };
+    const count = 2_000_000;
+    const esds = box('esds', u32(0), [0x05, 0x02, (2 << 3) | (12 >> 1), ((12 & 1) << 7) | (1 << 3)]);
+    const stbl = box(
+      'stbl',
+      box('stsd', u32(0), u32(1), box('mp4a', new Array(28).fill(0), esds)),
+      box('stsz', u32(0), u32(1), u32(count)),
+      box('stsc', u32(0), u32(1), u32(1), u32(count), u32(1)),
+      box('stco', u32(0), u32(1), u32(0)),
+    );
+    const mvhd = box('mvhd', u32(0), u32(0), u32(0), u32(1000), u32(700000), new Array(80).fill(0));
+    const moov = box('moov', mvhd, box('trak', box('mdia', box('minf', stbl))));
+    const file = new Uint8Array(moov.length + 8 + count);
+    file.set(moov);
+    file.set([...u32(8 + count), 109, 100, 97, 116], moov.length);
+    assert.equal(measureDurationSeconds(file), 700);
+    assert.equal(splitAudio(file, 600), null);
+  });
+
   it('splits ADTS input the same way', () => {
     const adts = concat(...splitAudio(m4a, 1000).map((p) => p.bytes));
     const pieces = splitAudio(adts, 10);
