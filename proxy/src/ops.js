@@ -55,26 +55,18 @@ async function post(ctx, message) {
 }
 
 /**
- * A provider call failed because of Ramble's own setup (attempts from
- * transcribe.js): Groq's key rejected or missing, the Workers AI binding
- * missing, or Cloudflare refusing the account (free allocation used up, plan,
- * model gone). Alerted even when the backup then succeeded.
+ * A Workers AI call failed because of Ramble's own setup (attempts from
+ * transcribe.js): the AI binding missing, or Cloudflare refusing the account
+ * (free allocation used up, plan, model gone). Notes wait and retry meanwhile.
  */
 export async function alertKeyProblem(ctx, attempts) {
-  const meanwhile = ctx.env?.GROQ_API_KEY
-    ? 'Notes fall back to Groq meanwhile.'
-    : 'No Groq key is set, so notes wait and retry.';
-  for (const bad of attempts ?? []) {
-    if (!['key_rejected', 'key_missing', 'account'].includes(bad.outcome)) continue;
-    const provider = bad.provider ?? 'groq';
-    const message =
-      bad.outcome === 'account'
-        ? `${provider} refused Ramble's Cloudflare account (error ${bad.status ?? 'unknown'}). ${meanwhile}`
-        : provider === 'workers-ai'
-          ? `workers-ai isn't bound to the Worker (AI binding missing). ${meanwhile}`
-          : `${provider} rejected Ramble's API key, or the key is missing.`;
-    await alert(ctx, `key:${provider}`, message);
-  }
+  const bad = (attempts ?? []).find((a) => a.outcome === 'key_missing' || a.outcome === 'account');
+  if (!bad) return;
+  const message =
+    bad.outcome === 'account'
+      ? `Workers AI refused Ramble's Cloudflare account (error ${bad.status ?? 'unknown'}). Notes wait and retry until it is fixed.`
+      : `Workers AI isn't bound to the Worker (AI binding missing). Notes wait and retry until it is fixed.`;
+  await alert(ctx, 'key:workers-ai', message);
 }
 
 /** A note failed for good. */

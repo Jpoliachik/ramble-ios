@@ -213,7 +213,7 @@ Note responses SHALL be `{"id", "source", "status", "result", "recorded_at", "re
 | Field | Values |
 |---|---|
 | `status` | `"transcribing"`, `"done"` or `"failed"` |
-| `result` | done: `"transcript"` or `"no_speech"`; failed: `"audio_rejected"` (the audio itself was rejected) or `"retries_exhausted"` (it kept failing until the retry window ended); else `null` |
+| `result` | done: `"transcript"` or `"no_speech"`; failed: `"retries_exhausted"` (it kept failing until the retry window ended), or `"audio_rejected"` on notes from before the server stopped sending it (devices still show it); else `null` |
 | `recorded_at` | exactly as the device sent it, offset included |
 | `duration` | seconds measured by the relay; `null` until done |
 | `transcript` | the text for `"transcript"`, `""` for `"no_speech"`, else `null` |

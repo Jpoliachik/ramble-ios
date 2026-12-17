@@ -10,7 +10,7 @@ The behavior is specified in [`specs/`](../specs/): the HTTP contract is [`relay
 
 1. The watch or iPhone uploads a note's audio to `PUT /notes/:id` (the note's UUID is the idempotency key).
 2. The relay stores the audio in a private R2 bucket, then accepts the note, counting a free note before the unlock.
-3. It transcribes right away with Whisper v3 Turbo on Workers AI (the `AI` binding), with Groq as the backup in the same attempt. Quick transcripts come back in the upload response; if both fail, the note waits for a retry.
+3. It transcribes right away with Whisper v3 Turbo on Workers AI (the `AI` binding), the only provider. Quick transcripts come back in the upload response; if Workers AI fails, the note waits for a retry.
 4. The audio is deleted. One copy of the transcript goes to each connected agent, and one is kept for the person's devices until the phone acks it (and, for a watch note, the watch has seen it), at most 30 days.
 5. A cron job every minute retries failed attempts (for up to 20 hours), picks up stalled ones, expires old data, and alerts the operator about notes stuck for 30 minutes or a spike of server errors.
 
@@ -26,8 +26,8 @@ The behavior is specified in [`specs/`](../specs/): the HTTP contract is [`relay
 | `src/mcp.js`, `src/oauth.js`, `src/events.js` | The MCP connector, its OAuth sign-in, and MCP Events (webhook and poll delivery) (`specs/connector.md`) |
 | `src/legacy.js` | Old builds' `POST /transcribe` for early subscribers, until the fixed retirement date `LEGACY_RETIRES_AT` (2027-01-07 00:00 UTC) |
 | `src/usage.js` | Usage stats: one content-free row per finished note, the app label each device last sent (`specs/usage.md`) |
-| `src/ops.js` | Operator alerts (Telegram): a provider failing on Ramble's setup (Groq key, Workers AI binding or account), a note stuck 30 minutes, permanent failures, 20+ server errors in 10 minutes |
-| `src/transcribe.js`, `src/audio.js` | The Workers AI and Groq calls, error classification, formatting; audio length from the container |
+| `src/ops.js` | Operator alerts (Telegram): Workers AI failing on Ramble's setup (binding missing or account refused), a note stuck 30 minutes, permanent failures, 20+ server errors in 10 minutes |
+| `src/transcribe.js`, `src/audio.js` | The Workers AI call, error classification, formatting; audio length from the container |
 | `src/apple.js`, `src/attest.js`, `src/ratelimit.js`, `src/crypto.js` | Apple-signed records, App Attest, the D1 rate limiter |
 | `migrations/` | D1 schema |
 
@@ -40,12 +40,12 @@ Bindings (in `wrangler.toml`):
 | `DB` | D1 database `ramble-relay` (apply `migrations/` with `npx wrangler d1 migrations apply ramble-relay --remote`) |
 | `AUDIO` | R2 bucket `ramble-audio`, private, with a 1-day object lifecycle rule as the backstop for failed deletes |
 | `ATTEST_KV` | KV namespace for App Attest challenges and keys |
+| `AI` | Workers AI, the transcription provider (Whisper v3 Turbo). Needs Workers Paid for usage past the daily free allocation |
 
 Secrets (`npx wrangler secret put NAME`):
 
 | Secret | What |
 |---|---|
-| `GROQ_API_KEY` | The backup transcription provider (optional: unset, Workers AI is the only one) |
 | `HOOK_ENCRYPTION_KEY` | Encrypts agents' wake-up hook headers at rest. Without it, setting a hook answers 503 |
 | `TELEGRAM_BOT_TOKEN` | Token of the operator's Telegram bot (from @BotFather). Operator alerts are sent by this bot. Unset: nothing is sent |
 | `TELEGRAM_CHAT_ID` | The chat the bot sends alerts to (the operator's own chat with the bot). Unset: nothing is sent |
@@ -116,7 +116,7 @@ SELECT phone_app, watch_app, COUNT(*) AS inboxes FROM inboxes GROUP BY 1, 2 ORDE
 
 ## Operations: heavy users, suspending one, and revoking a refund
 
-There is no usage limit, and the heavy-use threshold is internal: it is never shown to people (not in the app, the Terms or the listing) and lives only in the `HEAVY_USE_HOURS` secret. The relay keeps a monthly tally per user, where the user is the purchase an inbox is unlocked by (`unlock:…`, `sub:…`, `app:…`) or the inbox ID (`inb_…`) when it has none, and sends one Telegram alert the first time a user passes that threshold in a UTC month. Nothing is refused. The global backstop is a spend limit in the Groq console.
+There is no usage limit, and the heavy-use threshold is internal: it is never shown to people (not in the app, the Terms or the listing) and lives only in the `HEAVY_USE_HOURS` secret. The relay keeps a monthly tally per user, where the user is the purchase an inbox is unlocked by (`unlock:…`, `sub:…`, `app:…`) or the inbox ID (`inb_…`) when it has none, and sends one Telegram alert the first time a user passes that threshold in a UTC month. Nothing is refused. The global backstop is a usage-based billing notification in the Cloudflare dashboard.
 
 If one user needs stopping, suspend them by hand. Uploads (`PUT /notes/:id` and old builds' `POST /transcribe`) from a suspended inbox, or from any inbox bound to a suspended purchase, get `403` with `"reason": "suspended"`; the apps show "Couldn't send" and stop retrying. Notes already accepted still transcribe, and everyone else is unaffected. Each command is one line:
 
@@ -216,7 +216,7 @@ During attestation, the credential public key is available in two places: the CO
 
 ```bash
 npm install
-cp .dev.vars.example .dev.vars          # once; GROQ_API_KEY optional (backup)
+cp .dev.vars.example .dev.vars          # once
 # Workers AI has no local mode: `npm run dev` calls the real one and bills the account.
 npx wrangler d1 migrations apply ramble-relay --local   # once, and after new migrations
 npm run dev                             # http://localhost:8787

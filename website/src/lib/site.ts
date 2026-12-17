@@ -27,11 +27,9 @@ export const USAGE_WORDING =
 // How long an agent's copy waits if it is never picked up.
 export const RETENTION = "30 days";
 
-// The transcription providers: Workers AI, then Groq as the backup
-// (specs/transcription.md).
+// The one transcription provider (specs/transcription.md).
 export const PROVIDERS = [
   { name: "Cloudflare Workers AI", model: "Whisper v3 Turbo", privacy: "https://www.cloudflare.com/privacypolicy/" },
-  { name: "Groq", model: "Whisper v3 Turbo", privacy: "https://groq.com/privacy-policy/" },
 ] as const;
 
 // Relay base URL (specs/relay-api.md "Base URL"). The workers.dev host serves

@@ -36,7 +36,7 @@ async function setup() {
 }
 const recordedAt = () => new Date(h.now - 1000).toISOString();
 const say = (secret, n, text = `thought ${n}`) => {
-  h.transcribe = async () => ({ result: 'transcript', text, provider: 'groq', durationSeconds: 7 });
+  h.transcribe = async () => ({ result: 'transcript', text, provider: 'workers-ai', durationSeconds: 7 });
   return h.upload(secret, noteId(n), { recordedAt: recordedAt() });
 };
 
@@ -78,7 +78,7 @@ describe('the whole loop', () => {
     const early = await h.connect(secret);
     h.now += MINUTE;
     const releases = [];
-    h.transcribe = () => new Promise((r) => releases.push(() => r({ result: 'transcript', text: 'x', provider: 'groq' })));
+    h.transcribe = () => new Promise((r) => releases.push(() => r({ result: 'transcript', text: 'x', provider: 'workers-ai' })));
     // Recorded before the agent paired, and with a clock far ahead: neither matters.
     await h.upload(secret, noteId(1), { recordedAt: new Date(T0).toISOString() });
     await h.upload(secret, noteId(2), { recordedAt: new Date(T0 + 30 * DAY).toISOString() });
@@ -320,10 +320,10 @@ describe('disconnect and delete waiting', () => {
   it('DELETE /inbox removes waiting copies only, keeping the device copy and transcribing notes', async () => {
     const { secret, agent } = await setup();
     const watch = await h.watchToken(secret);
-    h.transcribe = async () => ({ result: 'transcript', text: 'kept', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'transcript', text: 'kept', provider: 'workers-ai' });
     await h.upload(watch, noteId(1), { recordedAt: recordedAt() });
     let release;
-    h.transcribe = () => new Promise((r) => (release = () => r({ result: 'transcript', text: 'later', provider: 'groq' })));
+    h.transcribe = () => new Promise((r) => (release = () => r({ result: 'transcript', text: 'later', provider: 'workers-ai' })));
     await h.upload(secret, noteId(2), { recordedAt: recordedAt() });
 
     assert.deepEqual((await h.call('DELETE', '/inbox', { auth: secret })).body, { deleted: 1 });
@@ -379,7 +379,7 @@ describe('wake-up hooks', () => {
     const { secret, agent } = await setup();
     await setHook(agent, hook);
     h.fetches = [];
-    h.transcribe = async () => ({ result: 'no_speech', text: '', provider: 'groq' });
+    h.transcribe = async () => ({ result: 'no_speech', text: '', provider: 'workers-ai' });
     await h.upload(secret, noteId(1), { recordedAt: recordedAt() });
     await h.settle();
     assert.equal(h.fetches.length, 0);

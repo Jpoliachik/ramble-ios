@@ -139,25 +139,28 @@ describe('old builds', () => {
 
 describe('operator', () => {
   const err = (outcome, status) =>
-    Object.assign(new Error('groq trouble'), { retryable: true, provider: 'groq', status, attempts: [{ provider: 'groq', outcome, status }] });
+    Object.assign(new Error('workers-ai trouble'), {
+      retryable: true, provider: 'workers-ai', status, attempts: [{ provider: 'workers-ai', outcome, status }],
+    });
 
-  it('alerts when Groq rejects the key or it is missing, with cooldown; a 429 alone alerts nothing', async () => {
+  it('alerts when Cloudflare refuses the account or the binding is missing, with cooldown; capacity alone alerts nothing', async () => {
     const secret = await h.inbox();
     h.transcribe = async () => {
-      throw err('rate_limited', 429);
+      throw err('rate_limited', 3040);
     };
     await h.upload(secret, noteId(1));
     assert.equal(h.alerts.length, 0);
     h.transcribe = async () => {
-      throw err('key_rejected', 401);
+      throw err('account', 3036);
     };
     await h.upload(secret, noteId(2));
     h.transcribe = async () => {
       throw err('key_missing', null);
     };
     await h.upload(secret, noteId(3));
-    const keyAlerts = () => h.alerts.filter((a) => a.includes("groq rejected Ramble's API key, or the key is missing")).length;
+    const keyAlerts = () => h.alerts.filter((a) => a.includes('Workers AI')).length;
     assert.equal(keyAlerts(), 1);
+    assert.ok(h.alerts.some((a) => a.includes("Workers AI refused Ramble's Cloudflare account (error 3036)")));
     // Retries keep failing the same way for the next hour: no repeat alerts.
     h.now += HOUR;
     await h.cron();

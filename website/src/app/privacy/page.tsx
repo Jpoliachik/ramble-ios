@@ -93,14 +93,13 @@ export default function PrivacyPolicy() {
             <h2 className={h2}>Transcription</h2>
             <p className="mt-2">
               All transcription happens in the cloud. Nothing is uploaded until you tap Get started in the app. After
-              that, your watch or iPhone uploads each recording to Ramble&apos;s server, which sends the audio to{" "}
-              <span className={strong}>Cloudflare Workers AI</span> (Whisper v3 Turbo). Only if Workers AI fails is
-              the same audio sent to the backup provider, <span className={strong}>Groq</span> (Whisper v3 Turbo). No
+              that, your watch or iPhone uploads each recording to Ramble&apos;s server, which sends the audio to one
+              transcription provider, <span className={strong}>Cloudflare Workers AI</span> (Whisper v3 Turbo). No
               other provider receives your audio.
             </p>
             <p className="mt-2">
-              Neither provider trains on your audio, and Cloudflare keeps none of it after the request. The provider
-              also receives your language and vocabulary settings, if you set them. Ramble deletes the audio as soon as
+              Cloudflare doesn&apos;t train on your audio and keeps none of it after the request. It also receives
+              your language and vocabulary settings, if you set them. Ramble deletes the audio as soon as
               the transcript is ready.
             </p>
           </section>
@@ -195,7 +194,7 @@ export default function PrivacyPolicy() {
 
           <section>
             <h2 className={h2}>Third-party services</h2>
-            <p className="mt-2">Each transcription provider has its own privacy policy:</p>
+            <p className="mt-2">The transcription provider has its own privacy policy:</p>
             <ul className="mt-2 list-disc pl-5 space-y-1">
               {PROVIDERS.map((p) => (
                 <li key={p.name}>

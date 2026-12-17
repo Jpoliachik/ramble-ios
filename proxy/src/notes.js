@@ -398,10 +398,7 @@ async function attempt(ctx, note) {
     }
     return scheduleRetry(actx, note, message);
   }
-  const dctx = { ...ctx, now: ctx.clock() };
-  // Workers AI may have failed on our setup before Groq stepped in.
-  await alertKeyProblem(dctx, out?.attempts);
-  return finishDone(dctx, note, out);
+  return finishDone({ ...ctx, now: ctx.clock() }, note, out);
 }
 
 async function finishDone(ctx, note, out) {
