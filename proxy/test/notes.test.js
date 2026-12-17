@@ -475,21 +475,35 @@ describe('the pipeline', () => {
     assert.equal(h.transcribeCalls[1].opts.removeFillerWords, false);
   });
 
-  it('alerts the operator about a note stuck for 30 minutes, once per 6 hours', async () => {
+  it('alerts the operator once per note stuck for 30 minutes, with its last error', async () => {
     const secret = await h.inbox();
     h.transcribe = async () => {
-      throw new TranscribeError('slow', { retryable: true, provider: 'groq', status: 503 });
+      throw new TranscribeError('groq answered 503: down', { retryable: true, provider: 'groq', status: 503 });
     };
     await h.upload(secret, noteId(1));
-    const stuck = () => h.alerts.filter((a) => a.includes('waited more than 30 minutes')).length;
+    const stuck = () => h.alerts.filter((a) => a.includes('waited more than 30 minutes'));
     h.now = T0 + 29 * MINUTE;
     await h.cron();
-    assert.equal(stuck(), 0);
+    assert.equal(stuck().length, 0);
     h.now = T0 + 31 * MINUTE;
     await h.cron();
     h.now = T0 + 32 * MINUTE;
     await h.cron();
-    assert.equal(stuck(), 1);
+    assert.equal(stuck().length, 1);
+    assert.match(stuck()[0], /^Ramble relay: A note has waited more than 30 minutes/);
+    assert.match(stuck()[0], /groq answered 503: down/);
+    assert.ok(stuck()[0].includes(`note ${noteId(1).slice(0, 8)}`));
+
+    // Still stuck 7 hours later: no repeat for the same note.
+    h.now = T0 + 7 * HOUR;
+    await h.cron();
+    assert.equal(stuck().length, 1);
+
+    // A second note stuck later gets its own alert.
+    await h.upload(secret, noteId(2));
+    h.now = T0 + 8 * HOUR;
+    await h.cron();
+    assert.equal(stuck().length, 2);
   });
 });
 

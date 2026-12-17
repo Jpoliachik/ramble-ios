@@ -245,7 +245,7 @@ The server SHALL add the measured length of each note that finishes (with a tran
 ### Requirement: Operator alerts
 The server SHALL alert the operator when:
 - an attempt finds Groq rejected Ramble's key, or the key is missing
-- any accepted note is still transcribing more than 30 minutes after it was accepted (checked every minute)
+- an accepted note is still transcribing more than 30 minutes after it was accepted (checked every minute), once per note, naming the note's first 8 ID characters, its attempt count and its last error
 - a note fails permanently, naming its result
 - a user passes the heavy-use threshold in a month (Cost limits, above)
 - 20 or more requests failed with a server error (the relay could not handle them and answered 503) within the last 10 minutes (checked every minute). The server keeps only a count per minute, for an hour.
@@ -255,7 +255,8 @@ Besides these, the server SHALL send no alert and no usage summary; the operator
 #### Scenario: Stuck note
 - GIVEN an accepted note has been transcribing for 31 minutes
 - WHEN the next check runs
-- THEN the operator is alerted
+- THEN the operator is alerted once with "A note has waited more than 30 minutes for a transcript", the note, its attempts and its last error
+- AND no further stuck-note alert is sent for that note, however long it keeps retrying
 
 #### Scenario: Not yet stuck
 - GIVEN an accepted note has been transcribing for 29 minutes
@@ -278,12 +279,13 @@ Besides these, the server SHALL send no alert and no usage summary; the operator
 - THEN no stuck-note alert fires, because the server never accepted it
 
 ### Requirement: Alert cooldown
-The same alert SHALL repeat at most once every 6 hours while it still holds; permanent failures share one alert per result. The heavy-use alert is sent once per user per month (purchase.md).
+The same alert SHALL repeat at most once every 6 hours while it still holds; permanent failures share one alert per result. A stuck note SHALL alert only once; if it later fails for good, the permanent-failure alert covers it. The heavy-use alert is sent once per user per month (purchase.md).
 
 #### Scenario: Still stuck
-- GIVEN the stuck-note alert fired at 10:00 and the note is still waiting
-- WHEN checks run until 15:59
-- THEN no second stuck-note alert is sent before 16:00
+- GIVEN the stuck-note alert fired at 10:00 for a note that is still waiting
+- WHEN checks run through the rest of its 20-hour window
+- THEN no second stuck-note alert is sent for that note
+- AND a different note that becomes stuck gets its own alert
 
 ### Requirement: Alerts go to the operator on Telegram
 The server SHALL send every alert, including alerts defined in relay-api.md, as one Telegram message from the operator's bot to the operator's chat, both configured by the operator. Messages SHALL contain no transcript text and no inbox secrets. When the bot or the chat is not set, nothing is sent. A failed send is logged and not retried.

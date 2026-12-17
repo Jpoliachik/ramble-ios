@@ -1,10 +1,11 @@
 // Operator alerts, sent as Telegram messages from the operator's bot
 // (TELEGRAM_BOT_TOKEN to TELEGRAM_CHAT_ID), each
-// with a 6-hour cooldown per alert key. See specs/transcription.md "Operator".
+// with a 6-hour cooldown per alert key, except stuck notes, which alert once
+// per note. See specs/transcription.md "Operator".
 // Messages never carry transcript text or credentials. Everything else is in
 // Cloudflare's logs.
 
-import { HOUR, MINUTE } from './http.js';
+import { DAY, HOUR, MINUTE } from './http.js';
 
 export const ALERT_COOLDOWN_MS = 6 * HOUR;
 export const STUCK_AFTER_MS = 30 * MINUTE;
@@ -88,10 +89,46 @@ export async function checkAlerts(ctx) {
   if (failed >= ERROR_SPIKE) await alert(ctx, 'errors', `${failed} requests failed with a server error in the last 10 minutes. See the Worker's logs.`);
   await ctx.db.prepare(`DELETE FROM error_counts WHERE minute < ?`).bind(Math.floor((ctx.now - HOUR) / MINUTE)).run();
 
-  const row = await ctx.db
-    .prepare(`SELECT COUNT(*) AS n FROM notes WHERE status = 'transcribing' AND accepted_at < ?`)
+  await checkStuckNotes(ctx);
+}
+
+/**
+ * Notes still transcribing 30 minutes after they were accepted: one alert per
+ * note, the first time it is seen stuck, naming the note and its last error.
+ * A note that then fails for good alerts again through alertPermanentFailure.
+ */
+async function checkStuckNotes(ctx) {
+  const { results } = await ctx.db
+    .prepare(
+      `SELECT id, attempts, last_error FROM notes
+        WHERE status = 'transcribing' AND accepted_at < ?
+          AND NOT EXISTS (SELECT 1 FROM alerts WHERE alerts.key = 'stuck:' || notes.id)
+        ORDER BY accepted_at LIMIT 20`,
+    )
     .bind(ctx.now - STUCK_AFTER_MS)
-    .first();
-  const stuck = row?.n ?? 0;
-  if (stuck > 0) await alert(ctx, 'stuck', `${stuck} accepted notes have waited more than 30 minutes for a transcript.`);
+    .all();
+  const fresh = [];
+  for (const n of results ?? []) {
+    const claimed = await ctx.db
+      .prepare(`INSERT INTO alerts (key, sent_at) VALUES (?, ?) ON CONFLICT (key) DO NOTHING RETURNING key`)
+      .bind(`stuck:${n.id}`, ctx.now)
+      .first();
+    if (claimed) fresh.push(n);
+  }
+  // Rows for stuck notes outlive the 20-hour retry window, then go.
+  await ctx.db.prepare(`DELETE FROM alerts WHERE key LIKE 'stuck:%' AND sent_at < ?`).bind(ctx.now - 2 * DAY).run();
+  if (fresh.length === 0) return;
+  await post(ctx, stuckMessage(fresh));
+}
+
+export function stuckMessage(notes) {
+  const describe = (n) => {
+    const tries = n.attempts === 1 ? '1 attempt' : `${n.attempts} attempts`;
+    const error = n.last_error ? `last error: ${String(n.last_error).slice(0, 120)}` : 'no error recorded';
+    return `note ${String(n.id).slice(0, 8)} (${tries}, ${error})`;
+  };
+  if (notes.length === 1) {
+    return `A note has waited more than 30 minutes for a transcript: ${describe(notes[0])}. It keeps retrying.`;
+  }
+  return `${notes.length} notes have waited more than 30 minutes for a transcript: ${notes.map(describe).join('; ')}. They keep retrying.`;
 }
